@@ -1,0 +1,54 @@
+<iw-IL>
+הגרסה הראשונה בחנות.
+• כל שיטות חישוב הגימטריה למילה, לפסוק או לתרגיל שלם
+• פעולות חשבון בשורת הכתיבה, כולל סוגריים
+• חיפוש הפוך בכל 23,204 פסוקי התנ"ך
+• מפתח ערכים ומראי מקומות
+• מספרים ראשוניים, מספרים צורניים וסדרות
+• עובד גם בלי חיבור לאינטרנט
+</iw-IL>
+<en-AU>
+First release.
+• Every Hebrew gematria method for a word, a verse or a whole expression
+• Arithmetic in the input line, parentheses included
+• Reverse search across all 23,204 verses of the Tanakh
+• A reference list of values and sources
+• Prime numbers, figurate numbers and series
+• Works without an internet connection
+</en-AU>
+<en-CA>
+First release.
+• Every Hebrew gematria method for a word, a verse or a whole expression
+• Arithmetic in the input line, parentheses included
+• Reverse search across all 23,204 verses of the Tanakh
+• A reference list of values and sources
+• Prime numbers, figurate numbers and series
+• Works without an internet connection
+</en-CA>
+<en-GB>
+First release.
+• Every Hebrew gematria method for a word, a verse or a whole expression
+• Arithmetic in the input line, parentheses included
+• Reverse search across all 23,204 verses of the Tanakh
+• A reference list of values and sources
+• Prime numbers, figurate numbers and series
+• Works without an internet connection
+</en-GB>
+<en-US>
+First release.
+• Every Hebrew gematria method for a word, a verse or a whole expression
+• Arithmetic in the input line, parentheses included
+• Reverse search across all 23,204 verses of the Tanakh
+• A reference list of values and sources
+• Prime numbers, figurate numbers and series
+• Works without an internet connection
+</en-US>
+<en-ZA>
+First release.
+• Every Hebrew gematria method for a word, a verse or a whole expression
+• Arithmetic in the input line, parentheses included
+• Reverse search across all 23,204 verses of the Tanakh
+• A reference list of values and sources
+• Prime numbers, figurate numbers and series
+• Works without an internet connection
+</en-ZA>

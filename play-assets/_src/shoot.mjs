@@ -9,12 +9,12 @@ import os from 'node:os';
 
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const CDP_PORT = 9333;
-const SCRATCH = 'C:/Users/User/AppData/Local/Temp/claude/D---------------/e803503b-5221-471b-aaad-87277d0af0e7/scratchpad';
+const SCRATCH = 'C:/Users/User/AppData/Local/Temp/claude/s/958748002355/scratchpad';
 const DEST = 'D:/קלוד פרויקטים/gematria-apk/play-assets';
 
 const SHOTS = [
   { name: 'phone-1-values', url: 'http://localhost:8196/?g=15HXqNeQ16nXmdeq#values', extraWait: 5000 },
-  { name: 'phone-2-expression', url: 'http://localhost:8196/?g=15PXldeTK9eU15zXnA#values', extraWait: 5000 },
+  { name: 'phone-2-expression', url: 'http://localhost:8196/?g=KNeX15vXnteUIO-sqSDXkdeZ16DXlCkgw5cg15E#values', extraWait: 5000 },
   { name: 'phone-3-primes', url: 'http://localhost:8196/?g=15DXkdeo15TXnQ#primes', extraWait: 5000 },
   { name: 'phone-4-figurate', url: 'http://localhost:8196/?q=36#figurate', extraWait: 5000 },
   { name: 'phone-5-search', url: 'http://localhost:8196/?g=16nXnNeV150#search', extraWait: 20000 },
