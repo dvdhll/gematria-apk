@@ -216,6 +216,11 @@ main{max-width:820px;margin:0 auto;padding:0 14px 60px}
 .expr-line{margin-top:6px; font-size:1rem; line-height:1.7; color:var(--ink); direction:ltr; text-align:center}
 .expr-line .expr-op{color:var(--gold); font-weight:800; margin:0 .15em}
 .expr-line .expr-val{color:var(--muted); font-size:.85em}
+.expr-line .expr-par{color:var(--gold); font-weight:800; opacity:.8}
+/* כל טוקן מבודד — אחרת ה-bidi מערבב את סדר האיברים ומפזר את הסוגריים. */
+.expr-line > span{unicode-bidi:isolate}
+/* ביטוי שיש בו מילים נקרא מימין לשמאל, כמו בשדה הקלט. */
+.expr-line.rtl{direction:rtl}
 .settings-dl{margin-top:10px; text-align:center; font-size:.72rem; color:var(--muted); line-height:1.5}
 .settings-dl a{color:var(--gold); font-weight:700; text-decoration:underline}
 .topbar h1{margin:0;font-size:1.9rem;font-weight:800;letter-spacing:.5px;display:inline-flex;align-items:center;gap:.3em;color:var(--gold)}

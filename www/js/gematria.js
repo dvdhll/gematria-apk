@@ -427,26 +427,38 @@
   }
 
   // ---- ביטויי חשבון: חיבור/חיסור/כפל/חילוק בין מילים או מספרים ----------------
-  const OP_MAP = { '＋':'+','﬩':'+','➕':'+','−':'-','–':'-','—':'-','‒':'-','×':'*','✕':'*','✖':'*','∙':'*','∗':'*','÷':'/','∕':'/','⁄':'/' };
+  const OP_MAP = { '＋':'+','﬩':'+','➕':'+','−':'-','–':'-','—':'-','‒':'-','×':'*','✕':'*','✖':'*','∙':'*','∗':'*','÷':'/','∕':'/','⁄':'/',
+                   '（':'(','）':')','［':'(','］':')' };
   function normalizeOps(str){
     return String(str)
       .replace(/\*\*/g, '^')                                        // 2**3 → 2^3
-      .replace(/[＋﬩➕−–—‒×✕✖∙∗÷∕⁄]/g, c => OP_MAP[c] || c);
+      .replace(/[＋﬩➕−–—‒×✕✖∙∗÷∕⁄（）［］]/g, c => OP_MAP[c] || c);
   }
 
   // מנתח קלט לביטוי חשבוני. מחזיר {isExpr:true, tokens} או {isExpr:false}.
   // אופרנד = מספר או רצף אותיות עבריות (מילה/צירוף). אופרטורים: + - * / ^
+  // סוגריים הם טוקנים נפרדים, lp/rp. הקלט נקרא בסדר לוגי ולא לפי התצוגה, ולכן גם
+  // בכתיבה מימין לשמאל "(" הוא הפותח — גם כשהדפדפן מצייר אותו הפוך על המסך.
+  // סוגריים לא מאוזנים, ריקים, או כפל מרומז ("2(3+4)") → הקלט אינו ביטוי, כמו כל קלט פגום אחר.
   function parseExpr(input){
     if (input == null) return { isExpr:false };
     const s = normalizeOps(input).trim();
     if (!s || !/[+\-*/^]/.test(s.slice(1))) return { isExpr:false };  // חייב אופרטור לא-מוביל
-    const parts = s.split(/([+\-*/^])/);
+    const parts = s.split(/([+\-*/^()])/);
     const tokens = [];
-    let expectOperand = true;
+    let expectOperand = true, depth = 0;
     for (const raw of parts){
       const t = raw.trim();
       if (t === '') continue;
-      if (/^[+\-*/^]$/.test(t)){
+      if (t === '('){
+        if (!expectOperand) return { isExpr:false };                  // אחרי אופרנד — אין כפל מרומז
+        tokens.push({ type:'lp' });
+        depth++;
+      } else if (t === ')'){
+        if (expectOperand || depth === 0) return { isExpr:false };    // "()" ריק, או סגירה בלי פתיחה
+        tokens.push({ type:'rp' });
+        depth--;
+      } else if (/^[+\-*/^]$/.test(t)){
         if (expectOperand) return { isExpr:false };
         tokens.push({ type:'op', op:t });
         expectOperand = true;
@@ -458,7 +470,7 @@
         expectOperand = false;
       }
     }
-    if (expectOperand) return { isExpr:false };                       // מסתיים באופרטור
+    if (expectOperand || depth !== 0) return { isExpr:false };        // מסתיים באופרטור, או סוגריים שלא נסגרו
     if (!tokens.some(x => x.type === 'op')) return { isExpr:false };
     return { isExpr:true, tokens };
   }
@@ -499,15 +511,12 @@
     return acc;
   }
 
-  // מעריך ביטוי: valueFn(word)->מספר לכל אופרנד-מילה; מספרים כמו שהם.
+  // מחשב קטע שטוח (בלי סוגריים) של ערכים ואופרטורים.
   // הכאה מחזירה מחרוזת BigInt כשהמכפלה עוברת את MAX_SAFE_INTEGER — ולכן כשכל הערכים
   // שלמים ואין חילוק מחשבים ב-BigInt: גם שומר על דיוק, וגם מונע שרשור מחרוזות ב-'+'.
-  function evalExprWith(tokens, valueFn){
+  function _evalFlat(items){
     const raw = [], ops = [];
-    for (const t of tokens){
-      if (t.type === 'op') ops.push(t.op);
-      else { const v = t.type === 'num' ? t.num : valueFn(t.text); raw.push(v == null ? 0 : v); }
-    }
+    for (const it of items){ if (it.op) ops.push(it.op); else raw.push(it.val); }
     const isInt = v => typeof v === 'string' ? /^-?\d+$/.test(v) : Number.isInteger(v);
     if (raw.every(isInt) && !ops.includes('/')){
       try {
@@ -517,6 +526,30 @@
       } catch (_) { /* חזקה שלילית/ענקית → נופלים למסלול המספרים */ }
     }
     return _evalNum(raw.map(v => Number(v) || 0), ops.slice());
+  }
+
+  // מעריך ביטוי: valueFn(word)->מספר לכל אופרנד-מילה; מספרים כמו שהם.
+  // סוגריים: מחשבים שוב ושוב את הזוג הפנימי ביותר ומחליפים אותו בערכו, עד שלא נשארו
+  // סוגריים — ואז מחשבים את מה שנותר כקטע שטוח. כל קטע מחליט לעצמו BigInt או עשרוני,
+  // ותוצאת-ביניים ענקית חוזרת כמחרוזת ספרות ונקלטת שוב כשלם.
+  function evalExprWith(tokens, valueFn){
+    const items = tokens.map(t => {
+      if (t.type === 'op') return { op: t.op };
+      if (t.type === 'lp') return { lp: true };
+      if (t.type === 'rp') return { rp: true };
+      const v = t.type === 'num' ? t.num : valueFn(t.text);
+      return { val: v == null ? 0 : v };
+    });
+    for (;;){
+      let open = -1;
+      for (let i = 0; i < items.length; i++) if (items[i].lp) open = i;   // הפתיחה האחרונה = הפנימית ביותר
+      if (open < 0) break;
+      let close = open + 1;
+      while (close < items.length && !items[close].rp) close++;
+      if (close >= items.length) break;                                   // לא אמור לקרות — הניתוח מאזן
+      items.splice(open, close - open + 1, { val: _evalFlat(items.slice(open + 1, close)) });
+    }
+    return _evalFlat(items);
   }
 
   // ---- ייצוא ----------------------------------------------------------------

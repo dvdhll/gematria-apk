@@ -56,12 +56,26 @@
   // פירוט ויזואלי של הביטוי בשיטה נתונה: "אב (3) ﬩ גד (7)".
   // sep — לשיטות ספירה, שבהן הפעולה לא מוחלת, מפרידים בנקודה במקום בסימן הפעולה.
   const OP_SYM = { '+':'﬩', '-':'−', '*':'×', '/':'÷', '^':'^' };
+  // כיוון שורת הפירוט נקבע לפי התוכן, כמו בשדה הקלט: ביטוי שיש בו מילים נקרא
+  // מימין לשמאל, ביטוי מספרי בלבד — משמאל לימין. כל טוקן מבודד (unicode-bidi:isolate)
+  // כדי שהסדר יהיה הסדר הלוגי, והסוגריים ישבו במקומם ויקבלו את הצורה הנכונה.
+  function exprLineCls(){
+    return 'sub expr-line' + (currentExpr.tokens.some(t => t.type === 'word') ? ' rtl' : '');
+  }
+
   function exprBreakdownHTML(fn, sep){
-    return currentExpr.tokens.map(t => {
+    const piece = t => {
       if (t.type === 'op') return `<span class="expr-op">${sep || OP_SYM[t.op]}</span>`;
+      if (t.type === 'lp' || t.type === 'rp') return `<span class="expr-par">${t.type === 'lp' ? '(' : ')'}</span>`;
       if (t.type === 'num') return `<span class="expr-opnd" dir="ltr">${t.text}</span>`;
       return `<span class="expr-opnd">${t.text} <span class="expr-val" dir="ltr">(${fmtNum(fn(t.text))})</span></span>`;
-    }).join(' ');
+    };
+    const tk = currentExpr.tokens;
+    // בלי רווח אחרי "(" ולפני ")", כדי שהסוגריים יידבקו לתוכן שלהם
+    return tk.map((t, i) => {
+      const glue = (i === 0 || t.type === 'rp' || tk[i - 1].type === 'lp') ? '' : ' ';
+      return glue + piece(t);
+    }).join('');
   }
 
   function isNumeric(s) { return /^\s*\d+\s*$/.test(s); }
@@ -150,7 +164,7 @@
       const isInt = Number.isInteger(currentResult);
       h.innerHTML = `<div class="big">${fmtNum(currentResult)}</div>
         <span class="big-label">תוצאה${isInt && heForm ? ' · ' + heForm : ''}</span>
-        <div class="sub expr-line">${exprBreakdownHTML(G.hechrechi)}</div>`;
+        <div class="${exprLineCls()}">${exprBreakdownHTML(G.hechrechi)}</div>`;
     } else if (letters) {
       h.innerHTML = `<div class="big">${G.hechrechi(currentText)}</div>
         <span class="big-label">ערך הכרחי${heForm ? ' · ' + heForm : ''}</span>
@@ -191,7 +205,7 @@
       const value = methodValue(m.fn, m.count);
       const canSearch = Number.isInteger(value) && value >= 2 && value <= 500000;
       b.innerHTML = `<h4>${m.name}: <span class="hl">${fmtNum(value)}</span></h4>
-        <div class="sub expr-line">${exprBreakdownHTML(m.fn, m.count ? '·' : null)} ${m.count ? '→ סה״כ' : '='} <b class="hl">${fmtNum(value)}</b></div>` +
+        <div class="${exprLineCls()}">${exprBreakdownHTML(m.fn, m.count ? '·' : null)} ${m.count ? '→ סה״כ' : '='} <b class="hl">${fmtNum(value)}</b></div>` +
         (canSearch ? `<div class="search-link"><button class="chip" onclick="GemUI.searchFor(${value},'hechrechi')">🔍 מצא בתנ״ך מילים/פסוקים ששווים ${value}</button></div>` : '');
       return;
     }

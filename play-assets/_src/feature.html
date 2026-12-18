@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<style>
+  @font-face {
+    font-family: 'KeterYG';
+    src: url('../../www/fonts/KeterYG-Medium.ttf') format('truetype');
+    font-weight: 500;
+  }
+  @font-face {
+    font-family: 'Assistant';
+    src: url('../../www/fonts/assistant-hebrew.woff2') format('woff2');
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 1024px;
+    height: 500px;
+    background: #0d0b07;
+    overflow: hidden;
+    font-family: 'Assistant', sans-serif;
+  }
+  .stage {
+    position: relative;
+    width: 1024px;
+    height: 500px;
+    background: #0d0b07;
+  }
+  /* decorative faint Hebrew letters motif */
+  .motif {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    overflow: hidden;
+    z-index: 0;
+  }
+  .motif span {
+    font-family: 'KeterYG', serif;
+    font-size: 340px;
+    color: #e3bd57;
+    opacity: 0.05;
+    white-space: nowrap;
+    letter-spacing: 10px;
+    transform: translateX(60px);
+  }
+  .panel {
+    position: absolute;
+    right: 60px;
+    top: 60px;
+    bottom: 60px;
+    left: 60px;
+    background: #1f1a11;
+    border-radius: 28px;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 56px;
+    padding: 0 70px;
+  }
+  .icon {
+    width: 260px;
+    height: 260px;
+    border-radius: 58px;
+    box-shadow: 0 8px 40px rgba(0,0,0,0.45);
+    flex-shrink: 0;
+  }
+  .title {
+    font-family: 'KeterYG', serif;
+    font-weight: 500;
+    font-size: 108px;
+    color: #fbf7ee;
+    line-height: 1.15;
+    text-align: right;
+  }
+  .title .gold {
+    color: #e3bd57;
+  }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="motif"><span>אבגדהוזחטיכ</span></div>
+    <div class="panel">
+      <img class="icon" src="../../www/icon-512.png" />
+      <div class="title">מחשבון<br><span class="gold">גימטריא</span></div>
+    </div>
+  </div>
+</body>
+</html>
