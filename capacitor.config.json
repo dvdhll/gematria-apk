@@ -5,5 +5,11 @@
   "android": {
     "appendUserAgent": "GematriaNative",
     "backgroundColor": "#0d0b07"
+  },
+  "server": {
+    "allowNavigation": [
+      "lishkod.app",
+      "*.lishkod.app"
+    ]
   }
 }
