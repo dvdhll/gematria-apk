@@ -40,6 +40,26 @@ if (!/signingConfig\s+signingConfigs\.release/.test(s)) {
             $1`);
 }
 
+// --- <queries>: הצהרה על אפליקציית לשקוד ---
+// אנדרואיד 11+ מסתיר חבילות אחרות מהאפליקציה. בלי ההצהרה הזו canOpenUrl תמיד יחזיר
+// false, והקישורים ללשקוד ייפלו בשקט למסלול ה-WebView גם למי שהאפליקציה מותקנת אצלו.
+// חייב להיות כאן ולא בקובץ עצמו: android/ ב-gitignore ונוצר מחדש בכל בנייה.
+const MANIFEST = 'android/app/src/main/AndroidManifest.xml';
+let m = fs.readFileSync(MANIFEST, 'utf8');
+if (!/<queries>/.test(m)) {
+  m = m.replace('</manifest>', `    <queries>
+        <package android:name="app.lishkod.twa" />
+    </queries>
+</manifest>`);
+  fs.writeFileSync(MANIFEST, m);
+  console.log(`patched ${MANIFEST}: queries → app.lishkod.twa`);
+} else {
+  console.log(`${MANIFEST}: <queries> already present`);
+}
+if (!/app\.lishkod\.twa/.test(fs.readFileSync(MANIFEST, 'utf8'))) {
+  throw new Error('AndroidManifest patch failed: app.lishkod.twa not present');
+}
+
 fs.writeFileSync(GRADLE, s);
 console.log(`patched ${GRADLE}: versionCode=${versionCode} versionName=${versionName}`);
 console.log('----- build.gradle -----');

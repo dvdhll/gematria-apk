@@ -200,6 +200,7 @@
   function showBreakdown(m) {
     const b = $('breakdown');
     b.hidden = false;
+    maybeRatePrompt();            // פעולה יזומה שהסתיימה — נקודת ההפעלה של באנר הדירוג
     // מצב ביטוי: הצג את הפעולה על-פני האופרנדים בשיטה זו
     if (currentExpr) {
       const value = methodValue(m.fn, m.count);
@@ -235,6 +236,7 @@
   // פירוט משפחת המילוי: בוררי ה/ו למעלה, ואז פירוט לפי השיטה.
   function showMiluiBreakdown(m) {
     const b = $('breakdown');
+    maybeRatePrompt();            // כנ"ל — פירוט המילוי הוא פעולה יזומה
     const value = m.fn(currentText);
     const letters = G.onlyLetters(currentText);
     // בוררי צורת ה/ו
@@ -655,6 +657,9 @@
     document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
     document.querySelectorAll('.tab').forEach(t => t.hidden = (t.id !== 'tab-' + name));
     if (name === 'search') { if (!S.ready) initSearch(); else runSearch(); }
+    // מעבר לטאב תוצאות עם ערך אמיתי = פעולה יזומה שהסתיימה. switchTab נקראת גם מהעוגן שב-URL
+    // בטעינה, ולכן הבדיקה מושהית ל-_rateReady — שנדלק רק אחרי שהטעינה הראשונה הסתיימה.
+    if (_rateReady && currentNum) maybeRatePrompt();
   }
 
   function round(x){ return Math.round(x*1000)/1000; }
@@ -1002,6 +1007,174 @@
     } catch (_) {}
   }
 
+  // ══════════════════════════════════════════════════
+  // ניתוב קישורים ללשקוד
+  // ══════════════════════════════════════════════════
+  // שלושה מצבים, ולכל אחד יעד אחר:
+  //
+  //   1. דפדפן רגיל (לא האפליקציה) → לשונית חדשה. שום דבר מיוחד.
+  //   2. האפליקציה, ולשקוד **מותקנת** במכשיר → משחררים את הקישור למערכת ההפעלה.
+  //      אפליקציית לשקוד (app.lishkod.twa) היא TWA מאומתת על הדומיין lishkod.app, ולכן
+  //      אנדרואיד מנתב את הקישור ישירות אליה. המשתמש פשוט נמצא בלשקוד — בלי מעטפת,
+  //      בלי כפתור חזרה, בלי כלום. זה בדיוק מה שדוד ביקש למי שיש לו את שתי האפליקציות.
+  //   3. האפליקציה, ולשקוד **אינה מותקנת** → ניווט ברמה העליונה באותו WebView
+  //      (capacitor.config.json → server.allowNavigation). מרגיש "בתוך האפליקציה",
+  //      וכפתור החזור של אנדרואיד מחזיר לגימטריא.
+  //      במצב הזה לשקוד מזהה אותנו לפי GematriaNative שב-User-Agent ומציגה בעצמה את
+  //      באנר ההתקנה — הקוד שלנו כבר לא רץ בדף שלה ואינו יכול להזריק לשם כלום.
+  //
+  // הבדיקה "מותקנת?" חייבת את הצהרת <queries> במניפסט (אנדרואיד 11+), אחרת היא
+  // תמיד תחזיר "לא מותקנת" והכול ייפול בשקט למצב 3 — שהוא עדיין תקין, רק פחות נעים.
+  const LISHKOD_PKG = 'app.lishkod.twa';
+  let _lishkodInstalled = null;          // null = עוד לא נבדק
+
+  function _capPlugin(name) {
+    try { return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins[name]) || null; }
+    catch (_) { return null; }
+  }
+  function inGematriaApp() {
+    try { return /GematriaNative/.test(navigator.userAgent); } catch (_) { return false; }
+  }
+
+  // נבדק פעם אחת בטעינה ונשמר, כדי שהלחיצה עצמה תהיה מיידית ולא תמתין לגשר הנייטיב.
+  async function checkLishkodInstalled() {
+    if (!inGematriaApp()) { _lishkodInstalled = false; return false; }
+    const L = _capPlugin('AppLauncher');
+    if (!L || !L.canOpenUrl) { _lishkodInstalled = false; return false; }
+    try {
+      const r = await L.canOpenUrl({ url: LISHKOD_PKG });
+      _lishkodInstalled = !!(r && r.value);
+    } catch (_) { _lishkodInstalled = false; }
+    return _lishkodInstalled;
+  }
+
+  // כל קישור ללשקוד באפליקציה עובר דרך כאן.
+  function openLishkod(url) {
+    const target = url || 'https://lishkod.app/';
+    if (!inGematriaApp()) {
+      try { window.open(target, '_blank', 'noopener'); } catch (_) { location.href = target; }
+      return;
+    }
+    if (_lishkodInstalled) {
+      // מצב 2: מוסרים למערכת ההפעלה; היא תפתח את אפליקציית לשקוד.
+      const L = _capPlugin('AppLauncher');
+      if (L && L.openUrl) { L.openUrl({ url: target }).catch(() => { location.href = target; }); return; }
+    }
+    location.href = target;   // מצב 3: ניווט ברמה העליונה באותו WebView
+  }
+  window.openLishkod = openLishkod;   // נגיש גם לקישורי מראי המקומות שייבנו בהמשך
+
+  // ══════════════════════════════════════════════════
+  // באנר דירוג בחנות — אותם כללים כמו בלשקוד
+  // ══════════════════════════════════════════════════
+  // גוגל אוסרת לבקש דירוג *חיובי*, להציע תמורה, או לסנן משתמשים לא מרוצים הצידה —
+  // ולכן הנוסח ניטרלי לגמרי והכפתור מוביל ישר לדף בחנות.
+  //
+  // שלושה שערים, בדיוק כמו בלשקוד:
+  //   1. רק מי שהתקין מהחנות (האפליקציה הארוזה) — בדפדפן אין מה לדרג.
+  //   2. ותק: לפחות 3 ימים *שונים* שבהם האפליקציה נפתחה. להתקנה טרייה אין עדיין מה לדרג.
+  //   3. תדירות: שתי בקשות לכל היותר, בהפרש של חודש. לחיצה על "לדירוג" = לא לשאול שוב לעולם.
+  // ונקודת ההפעלה: אחרי פעולה *יזומה* שהסתיימה (פתיחת פירוט שיטה / חיפוש בתנ״ך שהחזיר תוצאות),
+  // אף פעם לא בטעינה, פעם אחת למושב, ורק כשהמסך פנוי.
+  let _rateReady = false;
+  const RATE_KEY = 'gemRate', RATE_DAYS_KEY = 'gemDays';
+  const RATE_URL = 'https://play.google.com/store/apps/details?id=app.lishkod.gematria';
+  let _rateShownThisSession = false;
+
+  function _rateState() {
+    try { return JSON.parse(localStorage.getItem(RATE_KEY) || '{}') || {}; } catch (_) { return {}; }
+  }
+  function _rateSave(o) { try { localStorage.setItem(RATE_KEY, JSON.stringify(o)); } catch (_) {} }
+
+  // ימים שונים שבהם האפליקציה הארוזה נפתחה. מקומי בלבד — זו היכרות המכשיר עם האפליקציה,
+  // לא עובדה על המשתמש, ולא נשלחת לשום מקום.
+  function _rateDaysUsed() {
+    try {
+      if (!_rateIsApp()) return 0;
+      const d = new Date();
+      const today = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      let a = []; try { a = JSON.parse(localStorage.getItem(RATE_DAYS_KEY) || '[]') || []; } catch (_) { a = []; }
+      if (!a.includes(today)) { a.push(today); if (a.length > 10) a = a.slice(-10); localStorage.setItem(RATE_DAYS_KEY, JSON.stringify(a)); }
+      return a.length;
+    } catch (_) { return 0; }
+  }
+
+  // האפליקציה הארוזה: sync-www.js מטביע class="median" על <html> בבנייה, וכך גם עטיפת Median/GoNative.
+  // ‏embedded = מוטמעת בתוך אוצריא/לשקוד — שם לא מציגים כלום.
+  function _rateIsApp() {
+    const h = document.documentElement;
+    return h.classList.contains('median') && !h.classList.contains('embedded');
+  }
+
+  function rateEligible() {
+    if (!_rateIsApp()) return false;
+    const p = _rateState();
+    if (p.rDone || (p.rNo || 0) >= 2) return false;
+    if (p.rTs && Date.now() - p.rTs < 30 * 86400000) return false;   // בקשה שנייה ואחרונה, חודש אחרי
+    return _rateDaysUsed() >= 3;
+  }
+
+  // נקודת הכניסה היחידה. נקראת אחרי פעולה שהסתיימה, אף פעם לא בטעינה.
+  function maybeRatePrompt(delay) {
+    if (_rateShownThisSession) return;
+    try {
+      if (!rateEligible()) return;
+      // נכנעים לכל מה שכבר על המסך
+      const ov = $('settingsOverlay');
+      if (ov && !ov.hidden && getComputedStyle(ov).display !== 'none') return;
+      if (document.getElementById('whatsnew-banner')) return;     // "מה חדש" מנצח — הוא זה שמספר על החנות
+      if (document.getElementById('rate-banner')) return;
+      const ib = $('installBanner');
+      if (ib && !ib.hidden) return;
+      _rateShownThisSession = true;
+      setTimeout(() => { try { showRatePrompt(); } catch (_) {} }, delay || 1200);
+    } catch (_) {}
+  }
+
+  function showRatePrompt() {
+    if (document.getElementById('rate-banner')) return;
+    const p = _rateState(); p.rTs = Date.now(); _rateSave(p);
+
+    const wrap = el('div'); wrap.id = 'rate-banner';
+    const card = el('div', 'rb-card');
+    const txt = el('div', 'rb-txt');
+    const t = el('span', 'rb-title'); t.textContent = 'נהנים מהמחשבון?';
+    const sub = el('span', 'rb-sub'); sub.textContent = 'דירוג בחנות עוזר לאחרים למצוא את האפליקציה.';
+    txt.appendChild(t); txt.appendChild(sub);
+    const actions = el('div', 'rb-actions');
+    const go = el('button', 'rb-go'); go.textContent = 'לדירוג';
+    const no = el('button', 'rb-no'); no.textContent = 'לא עכשיו';
+    actions.appendChild(go); actions.appendChild(no);
+    card.appendChild(txt); card.appendChild(actions);
+    wrap.appendChild(card);
+    document.body.appendChild(wrap);
+
+    const close = () => {
+      wrap.classList.add('rb-out');
+      setTimeout(() => { if (wrap.parentNode) wrap.remove(); }, 320);
+    };
+    no.onclick = () => { const q = _rateState(); q.rNo = (q.rNo || 0) + 1; _rateSave(q); close(); };
+    go.onclick = () => {
+      const q = _rateState(); q.rDone = true; _rateSave(q);   // נשאל ופעל → לא לשאול שוב
+      try { window.open(RATE_URL, '_blank', 'noopener'); } catch (_) { location.href = RATE_URL; }
+      close();
+    };
+  }
+
+  // כל <a> שמצביע ללשקוד עובר לניתוב שלמעלה. באפליקציה גם מחזירים את הלוגו להצגה:
+  // הוא הוסתר כי קישור לאתר חיצוני אינו במקומו באפליקציה — אבל עכשיו הוא השער ללשקוד.
+  function initLishkodLinks() {
+    try {
+      document.querySelectorAll('a[href^="https://lishkod.app"]').forEach(a => {
+        a.addEventListener('click', e => { e.preventDefault(); openLishkod(a.href); });
+      });
+      if (inGematriaApp()) {
+        const logo = document.getElementById('backLishkod');
+        if (logo) logo.style.display = 'flex';
+      }
+    } catch (_) {}
+  }
+
   function initWhatsNew() {
     try {
       const cur = _wnCurrentVer(); if (!cur) return;
@@ -1094,8 +1267,11 @@
     }
     const tab = (location.hash || '').replace('#', '');
     if (['values','ops','primes','figurate','series','search'].includes(tab)) switchTab(tab);
+    checkLishkodInstalled();   // נבדק פעם אחת, כדי שהלחיצה תהיה מיידית
+    initLishkodLinks();
     showBuild();      // מספר ה-build בשורת היסטוריית הגרסאות
     initWhatsNew();   // באנר "מה חדש" — פעם אחת לכל גרסה (לא למשתמש חדש)
+    setTimeout(() => { _rateReady = true; }, 2500);   // באנר הדירוג אף פעם לא בטעינה
   }
   document.addEventListener('DOMContentLoaded', init);
 })();
