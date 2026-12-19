@@ -42,6 +42,14 @@ const PATCHES = [
     name: 'הסרת הקישור להורדת APK (מדיניות Google Play — נשאר באתר)',
     apply: s => s.replace(/\s*<!--[^>]*?כתובת מוחלטת בכוונה[\s\S]*?-->\s*<div class="settings-dl">[\s\S]*?<\/div>/, ''),
     verify: s => !/settings-dl/.test(s) && !/\.apk/.test(s) },
+
+  // המשך לקודם: ב-sw.js יש כלל שמוציא בקשות APK מהקאשינג. הוא לא קישור ולא הורדה, ולכן
+  // כמעט בוודאות אינו מה שגוגל תפסה — אבל באפליקציה הוא קוד מת (אין בה יותר בקשה כזו),
+  // ועדיף שהמילה לא תופיע שם בכלל. באתר הכלל נשאר ונחוץ: שם /apk באמת מוגש.
+  { file: 'sw.js',
+    name: 'הסרת כלל ה-APK מה-service worker (קוד מת באפליקציה)',
+    apply: s => s.replace(/\n[^\n]*קובץ ההתקנה[^\n]*\n[^\n]*\.apk\$[^\n]*return;/, ''),
+    verify: s => !/\.apk/.test(s) && /addEventListener\('fetch'/.test(s) },
 ];
 
 const cp = (from, to) => { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(from, to); };
