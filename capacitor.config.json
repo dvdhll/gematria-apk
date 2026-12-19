@@ -11,5 +11,10 @@
       "lishkod.app",
       "*.lishkod.app"
     ]
+  },
+  "plugins": {
+    "SystemBars": {
+      "initialViewportFitValueHint": "cover"
+    }
   }
 }
