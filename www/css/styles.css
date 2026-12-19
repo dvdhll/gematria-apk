@@ -56,6 +56,10 @@ body{
   font-family:"Assistant","Segoe UI","Arial Hebrew",sans-serif;
   background:var(--bg); color:var(--ink); line-height:1.5;
   -webkit-text-size-adjust:100%;
+  /* אזור בטוח עליון: באפליקציית אנדרואיד (targetSdk 35+ כופה edge-to-edge) ובאייפון ב-PWA
+     ה-WebView מצייר מתחת לסרגל המצב/המגרעת, והכותרת נדבקת לראש המסך. בדפדפן רגיל
+     הערך הוא 0 ושום דבר לא זז. דורש viewport-fit=cover ב-meta — קיים. */
+  padding-top:env(safe-area-inset-top,0px);
 }
 main{max-width:820px;margin:0 auto;padding:0 14px 60px}
 
@@ -86,6 +90,11 @@ main{max-width:820px;margin:0 auto;padding:0 14px 60px}
 .install-banner[hidden]{display:none}   /* מכבד את תכונת hidden (אחרת display:flex גובר ומציג פס ריק) */
 .ib-text b{font-weight:800}
 .ib-ios{display:inline-block;transform:translateY(1px);font-weight:800}
+/* אנדרואיד: מתחת להזמנה לחנות — דרך עוקפת קטנה למי שאין לו גישה לחנות */
+.ib-alt{display:block;font-size:.74rem;opacity:.85;margin-top:1px}
+.ib-alt a{color:inherit;text-decoration:underline;font-weight:700}
+.ib-share{display:inline-block;vertical-align:-3px}
+.install-banner .nw{white-space:nowrap}   /* "ב-" לא נשאר יתום בסוף שורה */
 .ib-btn{
   flex:0 0 auto;border:none;border-radius:999px;padding:4px 14px;cursor:pointer;
   background:var(--card);color:var(--gold);font-family:inherit;font-weight:800;font-size:.82rem;
@@ -107,7 +116,7 @@ main{max-width:820px;margin:0 auto;padding:0 14px 60px}
 /* מיכל פנימי בגבולות האפליקציה (max-width כמו main) — כדי שהלוגו ייצמד
    לגבול השמאלי של האפליקציה, לא של המסך */
 .topbar-inner{
-  position:relative; max-width:820px; margin:0 auto; padding:20px 14px 12px; text-align:center;
+  position:relative; max-width:820px; margin:0 auto; padding:28px 14px 12px; text-align:center;
 }
 /* לוגו לשקוד — צמוד לגבול השמאלי (הפיזי) של האפליקציה; לחיצה פותחת את לשקוד */
 .lishkod-logo{
@@ -149,6 +158,20 @@ main{max-width:820px;margin:0 auto;padding:0 14px 60px}
 .settings-close:hover{color:var(--accent)}
 .settings-section{margin-bottom:18px}
 .settings-section h3{margin:0 0 9px; font-size:.95rem; color:var(--muted); font-weight:700}
+/* בוחר הערכות — שתי שורות של שלושה, כמו בלשקוד: סגנון ובהירות */
+.theme-lbl{font-size:13px; color:var(--muted); margin:10px 0 6px}
+.settings-section h3+.theme-lbl{margin-top:0}
+.mode-row{display:grid; grid-template-columns:repeat(3,1fr); gap:10px}
+.mode-btn{
+  padding:11px 8px; background:var(--bg);
+  border:2px solid var(--line); border-radius:10px;
+  color:var(--ink); font-family:inherit; font-size:14px; cursor:pointer;
+  transition:border-color .2s;
+}
+.mode-btn.active{border-color:var(--gold)}
+#themeBrightRow .mode-btn:disabled{opacity:.4; cursor:default}
+/* מוטמע בתוך לשקוד — הערכה מגיעה ממנו, ולכן אין כאן מה לבחור */
+html.embedded .settings-theme{display:none}
 .theme-grid{display:grid; grid-template-columns:repeat(2,1fr); gap:8px}
 .theme-grid .theme-opt{
   padding:11px 8px; border:2px solid var(--line); border-radius:12px; background:var(--well);
@@ -222,6 +245,7 @@ main{max-width:820px;margin:0 auto;padding:0 14px 60px}
 .wn-body{font-size:14px;line-height:1.6}
 .wn-list{margin:0;padding:0 17px 0 0;list-style:disc}
 .wn-list li{margin:3px 0}
+.wn-list a{color:var(--accent);font-weight:700;white-space:nowrap}
 .wn-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:1px}
 .wn-actions button{border:0;border-radius:10px;padding:8px 14px;font-size:13.5px;font-weight:700;cursor:pointer;font-family:inherit}
 .wn-go{background:var(--accent);color:var(--on-accent)}
@@ -250,9 +274,10 @@ main{max-width:820px;margin:0 auto;padding:0 14px 60px}
 .expr-line.rtl{direction:rtl}
 .settings-dl{margin-top:10px; text-align:center; font-size:.72rem; color:var(--muted); line-height:1.5}
 .settings-dl a{color:var(--gold); font-weight:700; text-decoration:underline}
-.topbar h1{margin:0;font-size:1.9rem;font-weight:800;letter-spacing:.5px;display:inline-flex;align-items:center;gap:.3em;color:var(--gold)}
+.topbar h1{margin:0;padding:0 58px;font-size:clamp(1.12rem,5.6vw,1.9rem);font-weight:800;letter-spacing:.5px;display:block;color:var(--gold);text-wrap:balance;line-height:1.12}
 .crown{
   display:inline-grid;place-items:center;width:1.5em;height:1.5em;font-size:.72em;
+  vertical-align:.12em;margin-inline-start:.32em;
   background:var(--gold);color:var(--on-accent);border-radius:50%;font-weight:800;
   box-shadow:0 0 0 3px var(--gold-soft);
 }
@@ -342,6 +367,13 @@ main{max-width:820px;margin:0 auto;padding:0 14px 60px}
 .rav-entry:first-of-type{border-top:none}
 .rav-entry b{color:var(--accent);font-weight:800}
 .rav-src{margin-top:8px;font-size:.72rem;color:var(--muted);text-align:left}
+/* ייחוס לרב — שורה משלו, כדי שלא יישבר באמצע ולא ישאיר את השנה יתומה */
+.rav-src .rav-attr{display:block;color:var(--ink);font-weight:600}
+.rav-src .rav-ed{display:block;white-space:nowrap}
+/* מראה מקום שמקשר לספרייה בלשקוד — בצבע הטקסט עם קו זהב, לא כחול של דפדפן */
+.rav-entry a.lib-ref{color:inherit;text-decoration:underline dotted var(--gold);
+  text-decoration-thickness:1.5px;text-underline-offset:3px;cursor:pointer}
+.rav-entry a.lib-ref:hover,.rav-entry a.lib-ref:focus-visible{color:var(--gold);text-decoration-style:solid}
 .rav-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
 .rav-nav-label{font-size:.72rem;color:var(--muted)}
 .rav-go{border:1px solid var(--line);background:var(--well);color:var(--navy);font-family:inherit;font-weight:700;font-size:.9rem;padding:5px 14px;border-radius:999px;cursor:pointer;direction:ltr}

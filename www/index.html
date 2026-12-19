@@ -18,14 +18,79 @@
     if(q.get('embed')==='1')document.documentElement.classList.add('embedded');
     // אפליקציה עטופה (Median/GoNative) — מסתירים לוגו לשקוד ובאנר התקנה (כבר "מותקן")
     if(/median|gonative/i.test(navigator.userAgent))document.documentElement.classList.add('median');
-    var V=['light','contrast','neurim-light','neurim-dark','dark'];
-    var p=q.get('theme');
-    if(V.indexOf(p)>=0)localStorage.setItem('gemTheme',p);
-    var t=(V.indexOf(p)>=0)?p:localStorage.getItem('gemTheme');
-    if(V.indexOf(t)<0)t='dark';                 /* ברירת מחדל כמו לשקוד */
-    if(t!=='dark')document.documentElement.classList.add(t);
+    /* ───────── ערכות צבעים — השיטה של לשקוד ─────────
+       הערך השמור הוא סגנון+בהירות במחרוזת אחת: auto|dark|light, neurim-auto|neurim-dark|neurim-light,
+       contrast. "אוטומטי" הוא לפי השמש במקום שבו המשתמש נמצא — בהיר מהזריחה עד השקיעה — ולא לפי
+       מצב הכהה של הטלפון. זו החלטה מפורשת של לשקוד: "מי שבוחר אוטומטי רוצה לדרוס את מצב הטלפון".
+       אין רשת ואין בחירת יישוב בגימטריא, ולכן אזור הזמן של המכשיר הוא שקובע את הקואורדינטות. */
+    var STORED=['auto','dark','light','neurim-auto','neurim-dark','neurim-light','contrast'];
+    var RESOLVED=['light','contrast','neurim-light','neurim-dark','dark'];
+    /* אזור זמן → קו רוחב/אורך. ישראל וכל זמן שאינו בטבלה נופלים חזרה בהמשך. */
+    var TZLL={
+      'America/New_York':[40.71,-74.01],'America/Los_Angeles':[34.05,-118.24],'America/Chicago':[41.88,-87.63],
+      'America/Toronto':[43.65,-79.38],'America/Montreal':[45.50,-73.57],'America/Mexico_City':[19.43,-99.13],
+      'America/Sao_Paulo':[-23.55,-46.63],'America/Argentina/Buenos_Aires':[-34.60,-58.38],'America/Buenos_Aires':[-34.60,-58.38],
+      'Europe/London':[51.51,-0.13],'Europe/Paris':[48.86,2.35],'Europe/Brussels':[51.22,4.40],'Europe/Amsterdam':[52.37,4.90],
+      'Europe/Berlin':[52.52,13.40],'Europe/Zurich':[47.38,8.54],'Europe/Vienna':[48.21,16.37],'Europe/Rome':[41.90,12.50],
+      'Europe/Moscow':[55.76,37.62],'Europe/Kiev':[50.45,30.52],'Europe/Kyiv':[50.45,30.52],
+      'Africa/Johannesburg':[-26.20,28.05],'Australia/Melbourne':[-37.81,144.96],'Australia/Sydney':[-33.87,151.21],
+      'Australia/Perth':[-31.95,115.86]
+    };
+    function tzName(){try{return Intl.DateTimeFormat().resolvedOptions().timeZone||'';}catch(_){return '';}}
+    /* זריחה ושקיעה של היום, בשניות epoch. בלי רשת — חישוב אסטרונומי פשוט (±דקות ספורות,
+       די והותר כדי להחליט בהיר/כהה). ללא אזור זמן מוכר: 6:00–18:00 לפי שעון המכשיר. */
+    function sunToday(){
+      var d=new Date(), tz=tzName(), la=31.77, lo=35.23;   /* ברירת מחדל ירושלים */
+      if(tz!=='Asia/Jerusalem'&&tz!=='Asia/Tel_Aviv'){
+        var pt=TZLL[tz];
+        if(!pt){var m=new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime()/1000;return {rise:m+6*3600,set:m+18*3600};}
+        la=pt[0];lo=pt[1];
+      }
+      var r=Math.PI/180,
+          day=Math.floor((new Date(d.getFullYear(),d.getMonth(),d.getDate())-new Date(d.getFullYear(),0,0))/86400000),
+          decl=Math.asin(Math.sin(23.45*r)*Math.sin((day-81)*2*Math.PI/365)),
+          cosHA=(Math.sin(-0.833*r)-Math.sin(la*r)*Math.sin(decl))/(Math.cos(la*r)*Math.cos(decl));
+      if(!(cosHA>-1&&cosHA<1)){var mm=new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime()/1000;return {rise:mm+6*3600,set:mm+18*3600};}
+      var HA=Math.acos(cosHA)/r/15, noonUtc=12-lo/15, utc0=Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/1000;
+      return {rise:utc0+(noonUtc-HA)*3600,set:utc0+(noonUtc+HA)*3600};
+    }
+    function isDay(){var s=sunToday(),n=Date.now()/1000;return n>=s.rise&&n<s.set;}
+    /* הערך השמור → הערכה שמוצגת בפועל */
+    function resolve(t){
+      if(t!=='auto'&&t!=='neurim-auto')return t;
+      return (t==='neurim-auto'?'neurim-':'')+(isDay()?'light':'dark');
+    }
+    var p=q.get('theme'), embed=q.get('embed')==='1';
+    var fromLishkod=RESOLVED.indexOf(p)>=0||STORED.indexOf(p)>=0;
+    /* במצב מוטמע לשקוד הוא שקובע: מחילים את מה שהוא שלח, בלי לדרוס את ההעדפה השמורה
+       (ה-iframe חולק localStorage עם ה-PWA באותו origin). override נמסר ל-ui.js כדי
+       שהטיימר האוטומטי לא יחליף מתחת לידיים את מה שלשקוד ביקש. */
+    var override=(fromLishkod&&embed)?resolve(p):null;
+    if(fromLishkod&&!embed)localStorage.setItem('gemTheme',p);
+    var stored=localStorage.getItem('gemTheme');
+    /* "אוטומטי" הוא ברירת המחדל של התקנה חדשה בלבד. מי שכבר השתמש באפליקציה לפני
+       השינוי הזה לרוב אין לו gemTheme כלל (הוא נכתב רק בבחירה מפורשת), ולכן היעדר
+       המפתח אינו מעיד על התקנה חדשה — בודקים את אותם סימנים שבהם באנר "מה חדש"
+       מבחין בין ותיק לחדש, וכותבים לו פעם אחת 'dark' כדי שלא ישתנה לו שום דבר. */
+    /* חשוב: המסקנה "ותיק/חדש" מחושבת כאן, לפני הכתיבה, ונמסרת ל-ui.js. בלי זה
+       הכתיבה עצמה של gemTheme הייתה הופכת כל משתמש חדש ל"ותיק" בעיני באנר
+       "מה חדש" (gemTheme הוא אחד הסימנים שלו), והוא היה מקבל באנר בביקור הראשון. */
+    var veteran=false;
+    try{
+      veteran=['gemTheme','gemScale','gemFont','gemInstallDismissed'].some(function(k){return localStorage.getItem(k)!==null;})
+        ||!!(navigator.serviceWorker&&navigator.serviceWorker.controller);
+    }catch(_){}
+    if(STORED.indexOf(stored)<0){
+      stored=veteran?'dark':'auto';
+      try{localStorage.setItem('gemTheme',stored);}catch(_){}
+    }
+    var t=fromLishkod&&!embed?p:stored;
+    var shown=override||resolve(t);
+    if(shown!=='dark')document.documentElement.classList.add(shown);
     var BG={dark:'#0d0b07',light:'#f2e7cc',contrast:'#000000','neurim-light':'#f5f2ff','neurim-dark':'#15131f'};
-    var mc=document.querySelector('meta[name=theme-color]'); if(mc)mc.content=BG[t]||BG.dark;
+    var mc=document.querySelector('meta[name=theme-color]'); if(mc)mc.content=BG[shown]||BG.dark;
+    /* ui.js משתמש באותן פונקציות — בלי כפילות חישוב */
+    window.__gemSun={sunToday:sunToday,isDay:isDay,resolve:resolve,STORED:STORED,BG:BG,override:override,shown:shown,veteran:veteran};
     // גודל טקסט — מכוונן את גודל השורש (כל הגדלים ב-rem מתכווננים יחד)
     var sc=parseFloat(localStorage.getItem('gemScale'));
     if(sc>=0.7&&sc<=1.6)document.documentElement.style.fontSize=(16*sc)+'px';
@@ -56,7 +121,7 @@
       <button id="settingsBtn" class="settings-btn" type="button" aria-label="הגדרות">
         <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.49.49 0 0 0-.48-.41h-3.84a.49.49 0 0 0-.48.41l-.36 2.54c-.59.24-1.13.56-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.49.49 0 0 0 .12.61l2.03 1.58c-.05.31-.07.63-.07.94s.02.63.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.13.22.39.3.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.03-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>
       </button>
-      <h1>מחשבון גימטריא<span class="crown">א</span></h1>
+      <h1>מחשבון גימטריא מתקדם<span class="crown">א</span></h1>
       <p class="tagline">כל דרכי החישוב · פעולות · מספרים צורניים · חיפוש בתנ״ך</p>
     </div>
   </header>
@@ -219,9 +284,12 @@
         <h2>הגדרות</h2>
         <button id="settingsClose" class="settings-close" type="button" aria-label="סגירה">✕</button>
       </div>
-      <div class="settings-section">
-        <h3>ערכת צבעים</h3>
-        <div class="theme-grid" id="themeGrid"></div>
+      <div class="settings-section settings-theme">
+        <h3>מצב תצוגה</h3>
+        <div class="theme-lbl">סגנון</div>
+        <div class="mode-row" id="themeStyleRow"></div>
+        <div class="theme-lbl">בהירות</div>
+        <div class="mode-row" id="themeBrightRow"></div>
       </div>
       <div class="settings-section">
         <h3>גודל טקסט</h3>
@@ -231,8 +299,16 @@
       <details class="changelog">
         <!-- הערה: "גרסה N.N.N" כאן היא הגרסה שהמשתמש רואה, והיא שמפעילה את באנר "מה חדש" —
              לכן מעדכנים אותה רק כשיש פיצ'ר/תוכן חדש. בפריסת תיקונים מעלים רק את CACHE ב-sw.js. -->
-        <summary>היסטוריית גרסאות <span class="cl-latest">· גרסה 1.0.37 · עודכן י"ד בחשוון תשפ"ז</span><span id="clBuild" class="cl-build"></span></summary>
+        <summary>היסטוריית גרסאות <span class="cl-latest">· גרסה 1.0.38 · עודכן י' בטבת תשפ"ז</span><span id="clBuild" class="cl-build"></span></summary>
         <div class="cl-body">
+          <div class="cl-ver">
+            <p class="cl-date">י' בטבת תשפ"ז</p>
+            <ul class="cl-list">
+              <li>המחשבון זמין עכשיו להתקנה מגוגל פליי. <a href="https://play.google.com/store/apps/details?id=app.lishkod.gematria&amp;referrer=utm_source%3Dweb%26utm_medium%3Dwhatsnew" target="_blank" rel="noopener">התקינו כעת</a></li>
+              <li>מפתח הערכים: מראי מקום מספרי הרב יצחק גינזבורג מובילים עכשיו לספרייה של לשקוד</li>
+              <li>ערכות צבעים חדשות, כולל מצב אוטומטי: בהיר ביום וכהה בלילה</li>
+            </ul>
+          </div>
           <div class="cl-ver">
             <p class="cl-date">י"ד בחשוון תשפ"ז</p>
             <ul class="cl-list">
@@ -380,14 +456,21 @@
       } catch (_) {}
     });
 
-    // ---- באנר התקנה, מותאם למכשיר ----
+    // ---- באנר התקנה לפי מכשיר — השיטה של לשקוד ----
+    // אנדרואיד: החנות קודמת לכול (רק מי שהתקין מגוגל פליי יכול לדרג), ולצידה קישור קטן
+    //   "התקנה ישירה" למי שאין לו גישה לחנות — בדפדפן בלבד, לא למי שכבר התקין מהדפדפן.
+    // אייפון/אייפד: אין חנות שלנו שם — הוראות "הוסף למסך הבית" לפי הדפדפן. Safari וגם Chrome
+    //   יודעים להתקין (מ-iOS 16.4); רק מקום כפתור השיתוף שונה: באייפד וב-Chrome הוא למעלה.
+    //   דפדפן מובנה של אפליקציה אחרת (פייסבוק, וואטסאפ…) — קודם לפתוח ב-Safari או ב-Chrome.
+    // מחשב: רק כשהדפדפן עצמו מציע התקנה (beforeinstallprompt). בלי האירוע אין מה להציע.
+    // תדירות: לכל היותר פעם בשבוע, ואחרי שלוש סגירות — לא עוד.
     (function () {
       var banner = document.getElementById('installBanner');
       var txt = document.getElementById('installText');
       var btn = document.getElementById('installBtn');
       var close = document.getElementById('installClose');
-      var standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-      if (standalone || localStorage.getItem('gemInstallDismissed')) return;
+      var html = document.documentElement;
+      if (html.classList.contains('median') || html.classList.contains('embedded')) return;   // באפליקציה / בתוך לשקוד
 
       // הגעה מתוך לשקוד → בלי באנר התקנה (סימון לכל המושב, גם אחרי ניווט פנימי/רענון)
       var refHost = (function () { try { return new URL(document.referrer).hostname; } catch (e) { return ''; } })();
@@ -396,37 +479,84 @@
         || sessionStorage.getItem('gemFromLishkod') === '1';
       if (fromLishkod) { try { sessionStorage.setItem('gemFromLishkod', '1'); } catch (e) {} return; }
 
-      function show() { banner.hidden = false; }
-      function hide(remember) {
-        banner.hidden = true;
-        if (remember) localStorage.setItem('gemInstallDismissed', '1');
-      }
-      close.addEventListener('click', function () { hide(true); });
-      window.addEventListener('appinstalled', function () { hide(true); });
+      var ua = navigator.userAgent || '';
+      var isIPad = /iPad/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      var isIOS = /iPhone|iPod/i.test(ua) || isIPad;
+      var isIOSChrome = /CriOS/i.test(ua);
+      var isIOSSafari = isIOS && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA|\bwv\b/i.test(ua);
+      var isAndroid = /Android/i.test(ua);
+      var inAppBrowser = /\bwv\b|FBAN|FBAV|Instagram|Line\/|MicroMessenger|GSA\/|Twitter|TikTok|Snapchat|Pinterest/i.test(ua);
+      var mobile = isIOS || isAndroid || matchMedia('(pointer:coarse)').matches;
+      var standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
-      var ua = navigator.userAgent;
-      var isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      // מי שהתקין כבר (אייפון/מחשב) — אין מה להציע. באנדרואיד גם מי שהתקין מהדפדפן מוזמן לחנות.
+      if (standalone && !isAndroid) return;
+      // מי שסגר בעבר את ההצעה הישנה (התקנה מהדפדפן) — מכבדים, חוץ מאנדרואיד: לחנות זו הצעה חדשה.
+      if (localStorage.getItem('gemInstallDismissed') && !isAndroid) return;
+      var st = {};
+      try { st = JSON.parse(localStorage.getItem('gemInst') || '{}') || {}; } catch (e) {}
+      function save() { try { localStorage.setItem('gemInst', JSON.stringify(st)); } catch (e) {} }
+      if ((st.no || 0) >= 3) return;
+      if (Date.now() - (st.ts || 0) < 7 * 86400000) return;
 
-      if (isIOS) {
-        // באייפון/אייפד אין prompt — מציגים הוראות
-        txt.innerHTML = 'להתקנה במכשיר: לחצו על <b>שיתוף</b> <span class="ib-ios">⎋</span> ואז <b>הוסף למסך הבית</b>';
-        show();
-      } else {
-        // אנדרואיד / דסקטופ: מחכים לאירוע ההתקנה של הדפדפן
-        var deferred = null;
-        window.addEventListener('beforeinstallprompt', function (e) {
+      var shown = false;
+      function show() { if (shown) return; shown = true; banner.hidden = false; st.ts = Date.now(); save(); }
+      function hide() { banner.hidden = true; }
+      close.addEventListener('click', function () { st.no = (st.no || 0) + 1; save(); hide(); });
+      window.addEventListener('appinstalled', function () { st.no = 3; save(); hide(); });
+
+      var SHARE = '<svg class="ib-share" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4"/><path d="M8.5 7.5 12 4l3.5 3.5"/><path d="M8 10H6.5A2.5 2.5 0 0 0 4 12.5v6A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5v-6A2.5 2.5 0 0 0 17.5 10H16"/></svg>';
+      var PLAY = 'https://play.google.com/store/apps/details?id=app.lishkod.gematria&referrer=' +
+                 encodeURIComponent('utm_source=web&utm_medium=banner');
+      var deferred = null;
+
+      if (isAndroid) {
+        // ── אנדרואיד: החנות ──
+        txt.innerHTML = '<b>מחשבון הגימטריא</b> עכשיו <span class="nw">ב-Google Play</span>' +
+          (standalone ? '' : '<span class="ib-alt">אין גישה לחנות? <a href="#" id="installDirect">התקנה ישירה</a></span>');
+        btn.textContent = 'להתקנה'; btn.hidden = false;
+        btn.addEventListener('click', function () {
+          try { window.open(PLAY, '_blank', 'noopener'); } catch (e) { location.href = PLAY; }
+          st.no = 3; save(); hide();                       // לחץ — לא שואלים שוב
+        });
+        window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; });
+        var direct = document.getElementById('installDirect');
+        if (direct) direct.addEventListener('click', function (e) {
           e.preventDefault();
-          deferred = e;
-          txt.innerHTML = 'התקינו את <b>מחשבון הגימטריא</b> במכשיר — עובד גם בלי אינטרנט';
-          btn.hidden = false;
+          if (deferred) {
+            deferred.prompt();
+            deferred.userChoice.then(function (c) { if (c && c.outcome === 'accepted') { st.no = 3; save(); hide(); } });
+            deferred = null;
+          } else if (inAppBrowser || !/Chrome\//.test(ua) || /SamsungBrowser|EdgA|OPR\/|Firefox|UCBrowser|MiuiBrowser|HuaweiBrowser/i.test(ua)) {
+            txt.innerHTML = 'להתקנה שנשארת קבועה פִּתחו את <b>gematria.lishkod.app</b> <span class="nw">ב-<b>Chrome</b></span>, ומשם: תפריט ⋮ ← <b>״התקנת אפליקציה״</b>';
+            btn.hidden = true;
+          } else {
+            txt.innerHTML = 'להתקנה: תפריט הדפדפן ⋮ ← <b>״התקנת אפליקציה״</b> או <b>״הוספה למסך הבית״</b>';
+            btn.hidden = true;
+          }
+        });
+        show();
+      } else if (isIOS) {
+        // ── אייפון / אייפד: הוראות ──
+        if (isIOSSafari || isIOSChrome) {
+          var where = (isIPad || isIOSChrome) ? 'שלמעלה' : 'שבתחתית המסך';
+          txt.innerHTML = 'להתקנה: כפתור השיתוף ' + SHARE + ' ' + where + ' ← <b>״הוסף למסך הבית״</b>';
+        } else {
+          txt.innerHTML = 'להתקנה פִּתחו את <b>gematria.lishkod.app</b> <span class="nw">ב-<b>Safari</b></span> או <span class="nw">ב-<b>Chrome</b></span>, ומשם: כפתור השיתוף ' + SHARE + ' ← <b>״הוסף למסך הבית״</b>';
+        }
+        show();
+      } else if (!mobile) {
+        // ── מחשב: רק כשהדפדפן עצמו מציע התקנה ──
+        window.addEventListener('beforeinstallprompt', function (e) {
+          e.preventDefault(); deferred = e;
+          txt.innerHTML = 'רוצים להתקין את <b>מחשבון הגימטריא</b> כאפליקציה במחשב? עובד גם בלי אינטרנט';
+          btn.textContent = 'התקנה'; btn.hidden = false;
           show();
         });
         btn.addEventListener('click', function () {
           if (!deferred) return;
           deferred.prompt();
-          deferred.userChoice.then(function (c) {
-            if (c && c.outcome === 'accepted') hide(true); else hide(false);
-          });
+          deferred.userChoice.then(function (c) { if (c && c.outcome === 'accepted') { st.no = 3; save(); } hide(); });
           deferred = null;
         });
       }

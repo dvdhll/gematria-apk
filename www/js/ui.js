@@ -314,12 +314,184 @@
       <div style="margin-top:8px">סכום = <b class="r-big">${res.total}</b></div>`;
   }
 
+  // ═══ מראי מקום → ספריית לשקוד ═══
+  // ספרי הרב שבארכיון הפתוח של מכון גל עיני, שממנו לשקוד קורא את ספריו. המזהה הוא
+  // bookLinkId מ-galeinai.org.il/api/v1/books-tree.json — אותו מזהה שלשקוד משתמש בו
+  // (ספר 'ge-<id>' בספרייה). רק כותרות שאומתו אחת-אחת מול העץ (19.12.2026), ורק ספרים
+  // בכרך אחד: ספר רב-כרכי (יין משמח, מלכות ישראל, מעין גנים) מחייב לפענח את הכרך מתוך
+  // מראה המקום, ובינתיים נשאר טקסט רגיל.
+  const LIB_BOOKS = [
+    ['שבעים פני חן', 'n4116'],
+    ["סוד הוי' ליראיו", '2014998464'],
+    ["סוד ה' ליראיו", '2014998464'],     // כך הוא מקוצר ברשימה
+    ['שערי אהבה ורצון', '1580223597'],
+    ['שכינה ביניהם', '2700951686'],
+    ['אשא עיני', '3054709022'],
+    ['תשובת השנה', '646460661'],
+    ['לב לדעת', '2267554633'],
+  ];
+  // #library/ge-<id>: היום לשקוד פותח בזה את דף הבית של הספרייה (הוא מזהה רק את
+  // הקידומת #library). כשלשקוד יוסיף ניתוב לספר בודד — אותו קישור ייפתח ישר בספר,
+  // בלי לשנות כאן דבר.
+  const libBookUrl = (id, unit, head) => 'https://lishkod.app/#library/ge-' + id +
+    (unit ? '/' + (typeof unit === 'string' ? encodeURIComponent(unit) : unit) + (head ? '/' + encodeURIComponent(head) : '') : '');
+
+  // LIBREF-START — כיוון הקישור ליחידה (מאמר / שער / פרק) בתוך הספר.
+  // הפורמט של לשקוד (שיחת התיקונים, 19.12.2026): #library/<bookId>/<unit>, unit = המקום
+  // (מ-1) ברשימת היחידות של הספר — data/ge-toc.json, שהם שלחו. יחידה חסרה או לא מוכרת →
+  // הספר נפתח בתוכן העניינים, כך שקישור לספר בלבד תמיד בטוח.
+  // הכלל: מכוונים ליחידה רק בהתאמה ודאית. כל ספק (כולל ??? בטקסט) → קישור לספר בלבד.
+  // שבעים פני חן: היחידות = תוכן העניינים באתר גל עיני (דבר המערכת, פתח דבר, הקדמה, פן א–ע).
+  // הקישור לפי שם היחידה (#library/ge-n4116/פן לז), לא לפי מיקום: לשקוד ימספרו את היחידות לפי ה-API
+  // כשהטקסט יגיע, וימפו את ge-n4116 למזהה הסופי (שיחת התיקונים, 19.12.2026). הרשימה כאן רק לאימות.
+  // מה שמתחת ליחידה (פרק בתוך מאמר, הערה) לא ניתן לכתובת — נשאר כטקסט ליד הקישור.
+  let GE_TOC = null;
+  const _GEM = {א:1,ב:2,ג:3,ד:4,ה:5,ו:6,ז:7,ח:8,ט:9,י:10,כ:20,ל:30,מ:40,נ:50,ס:60,ע:70};
+  // הוי' / ה' — אותו שם בשני כתיבים ("עבדו את הוי' בשמחה" מול "עבדו את ה׳ בשמחה")
+  const _heNorm = t => t.replace(/[\u0591-\u05C7]/g, '').replace(/הוי['׳]/g, 'ה').replace(/[^א-ת]/g, '');
+  // "לו. גדולה תשובה…" → "גדולה תשובה…";  "פרק ב: דברי אהבה וחסד" → "דברי אהבה וחסד"
+  const _stripGate = t => t.replace(/^[א-ת]{1,2}\.\s*/, '').replace(/^(?:פרק [א-ת]{1,2}|הקדמה):\s*/, '');
+  // שם מאמר/שער בתוך מירכאות; גרשיים בתוך מילה ("בטנת"א") אינם סוגרים
+  const _QUOTED = /["״“]((?:[^"״”]|["״](?=[א-ת]))+)["״”](?![א-ת])/;
+  function unitByName(units, name) {
+    const n = _heNorm(name);
+    if (n.length < 3) return 0;
+    const norm = units.map(u => _heNorm(_stripGate(u)));
+    let i = norm.indexOf(n);
+    if (i < 0) i = norm.findIndex(u => u.length === n.length + 1 && u.startsWith(n));   // אות הערה בסוף הכותרת
+    if (i < 0 && n.length >= 8) {                                                       // רק תחילת כותרת ארוכה — ורק אם יחידה
+      const hits = norm.map((u, k) => u.startsWith(n) ? k : -1).filter(k => k >= 0);
+      if (hits.length === 1) i = hits[0];
+    }
+    return i < 0 ? 0 : i + 1;
+  }
+  // before/after = הטקסט שלפני ואחרי שם הספר, באותו מראה מקום (עד ';' או ספר אחר)
+  function libUnit(id, before, after) {
+    const book = GE_TOC && GE_TOC['ge-' + id];
+    if (!book) return 0;
+    const u = book.units;
+    if (id === 'n4116') {                                              // שבעים פני חן — קישור לפי שם: 'פן X' / 'הקדמה'
+      if (/הקדמ[הת]\s*ל?\s*$/.test(before)) return 'הקדמה';
+      const m = after.match(/^\s*(?:סוף\s+)?פן\s+([א-ע]{1,2})(?![א-ת"״])/);
+      const v = m ? [...m[1]].reduce((s, c) => s + _GEM[c], 0) : 0;
+      return v >= 1 && v <= 70 && u[v + 2].startsWith('פן ' + m[1] + ' ') ? 'פן ' + m[1] : 0;
+    }
+    if (after.includes('???')) return 0;                               // (בשבעים פני חן ה-??? הוא רק מספר ההערה)
+    if (id === '2700951686') {                                          // שכינה ביניהם
+      if (/הקדמת\s*$/.test(before)) return 1;
+      const m = after.match(/^\s*פ["״]?([א-ט])(?![א-ת"״])/);
+      if (m) {
+        const k = u.findIndex(t => t.startsWith('פרק ' + m[1] + ':'));
+        return k < 0 ? 0 : k + 1;
+      }
+    }
+    if (id === '2014998464') {                                          // סוד הוי' ליראיו — שער
+      let m = after.match(/^\s*ש([א-ת]?)["״]([א-ת])(?![א-ת])/) || after.match(/^\s*שער\s+([א-ת]?)([א-ת])(?=[\s.,]|$)/);
+      if (m) {
+        const k = u.findIndex(t => t.startsWith(m[1] + m[2] + '. '));
+        return k < 0 ? 0 : k + 1;
+      }
+      const rest = after.replace(/^[\s,]*(?:שער|נספח)\s*/, '');
+      if (/^[\s,]*(?:שער|נספח)/.test(after)) {                         // שער "X" / נספח "X"
+        const q = rest.match(_QUOTED);
+        return q && rest.search(_QUOTED) === 0 ? unitByName(u, q[1]) : 0;
+      }
+      const head = _heNorm(after.split(/\s+פ["״]|\s+הערה|\s+אות|[.(]/)[0]);   // ", תפלה קודם הלמוד פ"ו"
+      const k = head.length >= 6 ? u.findIndex((t, j) => j < 5 && _heNorm(t) === head) : -1;
+      return k < 0 ? 0 : k + 1;
+    }
+    // אסופות מאמרים: מאמר "X" / ביאור למאמר "X" / תחלת המאמר "X"
+    // ("ביאורים למאמר "X"" → היחידה "X – ביאורים", כשיש כזו); גם שם במירכאות מיד אחרי הספר
+    const m = after.match(/^[\s,]*(?:ראה\s+)?(?:(ביאורים|באורים|ביאור|באור)\s+ל|תחלת\s+ה)?(?:מאמר)?\s*(?=["״“])/);
+    if (!m) return 0;
+    const q = after.slice(m[0].length).match(_QUOTED);
+    if (!q || after.slice(m[0].length).search(_QUOTED) !== 0) return 0;
+    if (m[1] && /ים$/.test(m[1])) {
+      const nb = _heNorm(q[1]);
+      const k = u.findIndex(t => { const n = _heNorm(t); return n === nb + 'ביאורים' || n === nb + 'באורים'; });
+      if (k >= 0) return k + 1;
+    }
+    return unitByName(u, q[1]);
+  }
+  // פרק בתוך היחידה → מקטע שלישי: #library/<book>/<unit>/<heading>. heading = טקסט הכותרת כפי שהוא
+  // בטקסט — אותיות בלי גרש (שיחת התיקונים של לשקוד, 19.12.2026). כותרת שלא נמצאה → ראש היחידה,
+  // כך שהנפילה בטוחה. רק בספרים שבהם אומת שהפרקים הם כותרות בטקסט:
+  //   סוד הוי' ליראיו — פרקי שער הם כותרות "ב".."כג"; לפרק א אין כותרת → נשארים ביחידה.
+  const LIB_HEAD_BOOKS = new Set(['2014998464']);
+  //   ספרי המאמרים — לא אחידים: רק פרקים שלשקוד בדקו מול הטקסט המרונדר (19.12.2026).
+  //   לא קיימים שם ולכן נשארים ביחידה: אשא עיני 16/ז, 24/ח; שערי אהבה ורצון 8/יב.
+  //   פרק חדש שיופיע ברשימה — לשלוח לשיחת התיקונים של לשקוד לבדיקה לפני שמוסיפים.
+  const LIB_HEAD_OK = new Set([
+    '3054709022/16/ג', '3054709022/25/ד',        // אשא עיני
+    '2267554633/4/ו', '2267554633/4/ח',          // לב לדעת
+    '1580223597/7/ב',                            // שערי אהבה ורצון
+    '646460661/12/ט',                            // תשובת השנה
+  ]);
+  function libChapter(id, unit, after) {
+    const gates = LIB_HEAD_BOOKS.has(id);
+    // בסוד הוי' ליראיו — רק בשער ממוספר ("א. …"–"נ. …"), לא בפתיחה/הקדמה/תפלה ולא בנספח
+    const ut = (GE_TOC['ge-' + id].units[unit - 1] || '');
+    if (gates && !/^[א-ת]{1,2}\. /.test(ut)) return '';
+    const t = after.split('(')[0].replace(_QUOTED, ' ');               // בלי הסוגריים הפנימיים ושם המאמר
+    const m = t.match(/(?:^|[\s,.])פ([א-ת]?)["״]([א-ת])(?![א-ת])/);
+    if (!m) return '';
+    const h = m[1] + m[2];
+    if (!gates) return LIB_HEAD_OK.has(id + '/' + unit + '/' + h) ? h : '';
+    return h === 'א' ? '' : h;
+  }
+  // LIBREF-END
+  const _escRe = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const LIB_RE = new RegExp(LIB_BOOKS.map(([t]) => _escRe(t)).sort((a, b) => b.length - a.length).join('|'), 'g');
+  const LIB_ID = Object.fromEntries(LIB_BOOKS);
+
+  // מקשר כותרת רק כשהיא בתוך סוגריים — שם יושבים מראי המקום. מחוץ לסוגריים אותן
+  // מילים הן לפעמים חלק מהגימטריא עצמה ("<b>בשר</b> עולה <b>שכינה ביניהם</b>"), ושם
+  // קישור היה שגוי. גם בתוך סוגריים לא נוגעים בטקסט מודגש — מודגש הוא ביטוי מחושב.
+  function linkLibRefs(html) {
+    let out = '', depth = 0, bold = 0, buf = '';
+    const flush = () => {
+      if (!buf) return;
+      out += (depth > 0 && bold === 0)
+        ? buf.replace(LIB_RE, (t, off, all) => {
+            const id = LIB_ID[t];
+            const before = all.slice(0, off).split(';').pop();
+            let after = all.slice(off + t.length).split(';')[0];
+            LIB_RE.lastIndex = 0;
+            const next = after.search(LIB_RE);                 // ספר נוסף באותו מראה מקום
+            if (next >= 0) after = after.slice(0, next);
+            const unit = libUnit(id, before, after);
+            return `<a class="lib-ref" href="${libBookUrl(id, unit, typeof unit === 'number' && unit ? libChapter(id, unit, after) : '')}">${t}</a>`;
+          })
+        : buf;
+      buf = '';
+    };
+    for (let i = 0; i < html.length; i++) {
+      const ch = html[i];
+      if (ch === '<') {                       // תג HTML — מעתיקים כמו שהוא, ועוקבים אחרי <b>
+        flush();
+        const j = html.indexOf('>', i);
+        const tag = j < 0 ? html.slice(i) : html.slice(i, j + 1);
+        if (/^<b[\s>]/i.test(tag)) bold++;
+        else if (/^<\/b>/i.test(tag)) bold = Math.max(0, bold - 1);
+        out += tag; i = j < 0 ? html.length : j; continue;
+      }
+      if (ch === '(') { flush(); depth++; out += ch; continue; }
+      if (ch === ')') { flush(); depth = Math.max(0, depth - 1); out += ch; continue; }
+      buf += ch;
+    }
+    flush();
+    return out;
+  }
+
   // רשימת הערכים של הרב ("ערכים ומראי מקומות") — נטענת פעם אחת
   let VALUES_LIST = null;
   let VALUES_KEYS = [];   // המספרים ברשימה, ממוינים — לדפדוף לפי מספרים
   function loadValuesList() {
+    // רשימת היחידות של ספרי הספרייה — לא חובה: בלעדיה הקישורים מובילים לספר עצמו
+    const toc = fetch('data/ge-toc.json').then(r => r.json()).then(t => { GE_TOC = t.books || null; }).catch(() => {});
     fetch('data/values_list.json')
       .then(r => r.json())
+      .then(d => toc.then(() => d))
       .then(d => {
         VALUES_LIST = d;
         VALUES_KEYS = Object.keys(d).map(Number).sort((a, b) => a - b);
@@ -350,11 +522,17 @@
     box.hidden = false;
     box.innerHTML = `<h4>ערכים · <span class="hl">${n}</span></h4>` +
       (entries.length
-        ? entries.map(e => `<div class="rav-entry">${e}</div>`).join('')
+        ? entries.map(e => `<div class="rav-entry">${linkLibRefs(e)}</div>`).join('')
         : `<div class="rav-entry sub" style="color:var(--muted)">אין ערכים למספר ${n} ברשימה.</div>`) +
       nav +
-      `<div class="rav-src">מתוך רשימת הערכים (אלול תשפ"ו)</div>`;
+      `<div class="rav-src"><span class="rav-attr">את הערכים האלה לימד הרב יצחק גינזבורג</span>` +
+      `<span class="rav-ed">מתוך רשימת הערכים (אלול תשפ"ו)</span></div>`;
     box.querySelectorAll('.rav-go').forEach(b => b.onclick = () => gotoNum(parseInt(b.dataset.go, 10)));
+    // הקישורים נבנים בכל רינדור, אחרי ש-initLishkodLinks כבר רץ — לכן ההאזנה כאן,
+    // אחרת באפליקציה הם היו מנווטים בתוך ה-WebView גם כשלשקוד מותקנת.
+    box.querySelectorAll('a.lib-ref').forEach(a => a.addEventListener('click', ev => {
+      ev.preventDefault(); openLishkod(a.href);
+    }));
   }
 
   // פס תכונות המספר במסך הראשי (מתחת לרשת הערכים)
@@ -676,28 +854,112 @@
   }
 
   // ---- הגדרות: ערכת צבעים + גודל טקסט ----
-  const THEMES = [
-    { id: 'light',        label: 'בהיר',        bg: '#f2e7cc', accent: '#9a7520' },
-    { id: 'dark',         label: 'כהה',         bg: '#0d0b07', accent: '#e3bd57' },
-    { id: 'neurim-light', label: 'צבעוני בהיר', bg: '#f5f2ff', accent: '#6d3bf5' },
-    { id: 'neurim-dark',  label: 'צבעוני כהה',  bg: '#15131f', accent: '#ece4ff' },
-    { id: 'contrast',     label: 'ניגודיות',    bg: '#000000', accent: '#ffff00' },
-  ];
+  // ═══ ערכות צבעים — השיטה של לשקוד: סגנון × בהירות, ו"אוטומטי" לפי השמש ═══
+  // הערך השמור ב-gemTheme הוא צירוף אחד: auto|dark|light, neurim-auto|neurim-dark|neurim-light, contrast.
+  // לניגודיות אין בהירות — שורת הבהירות מאפורת כשהיא נבחרת, והבהירות הקודמת נשמרת ב-gemThemeB
+  // כדי לחזור אליה ביציאה. פונקציות השמש יושבות בסקריפט שב-<head> (window.__gemSun), כדי שהערכה
+  // תוחל לפני הצביעה הראשונה ובלי הבהוב, ובלי לשכפל את אותו חישוב בשני מקומות.
+  const SUN = window.__gemSun || {};
+  const STYLES  = [{ id: 'plain', label: 'רגיל' }, { id: 'neurim', label: '🌈 צבעוני' }, { id: 'contrast', label: '⬛ ניגודיות' }];
+  const BRIGHTS = [{ id: 'auto', label: '🌗 אוטומטי' }, { id: 'dark', label: '🌙 כהה' }, { id: 'light', label: '☀️ בהיר' }];
+  const STORED_IDS = SUN.STORED || ['auto', 'dark', 'light', 'neurim-auto', 'neurim-dark', 'neurim-light', 'contrast'];
+  const THEME_BG = SUN.BG || {};
   const SIZES = [{ v: 0.85, label: 'קטן' }, { v: 1, label: 'רגיל' }, { v: 1.18, label: 'גדול' }, { v: 1.4, label: 'ענק' }];
-  const THEME_IDS = THEMES.map(t => t.id);
 
-  function currentTheme() { const t = localStorage.getItem('gemTheme'); return THEME_IDS.includes(t) ? t : 'dark'; }
+  // ההעדפה השמורה. התקנה חדשה (אין מפתח כלל) מקבלת "אוטומטי"; מי שכבר בחר נשאר איתו.
+  function currentTheme() {
+    const t = localStorage.getItem('gemTheme');
+    return STORED_IDS.includes(t) ? t : (t ? 'dark' : 'auto');
+  }
+  // הערכה שמוצגת בפועל (אוטומטי → בהיר/כהה לפי השמש)
+  // מצב מוטמע: לשקוד שלח ערכה מוכנה ב-?theme= — היא גוברת על הכול, והטיימר האוטומטי
+  // לא יחליף אותה מתחת לידיים.
+  const THEME_OVERRIDE = SUN.override || null;
+  function shownTheme() {
+    if (THEME_OVERRIDE) return THEME_OVERRIDE;
+    const t = currentTheme();
+    if (t !== 'auto' && t !== 'neurim-auto') return t;
+    const day = SUN.isDay ? SUN.isDay() : true;
+    return (t === 'neurim-auto' ? 'neurim-' : '') + (day ? 'light' : 'dark');
+  }
+  function themeIsAuto() { return !THEME_OVERRIDE && /^(neurim-)?auto$/.test(currentTheme()); }
+  function themeParts(t) {
+    t = t || 'dark';
+    if (t === 'contrast') return { st: 'contrast', b: null };
+    const m = /^neurim-(.+)$/.exec(t);
+    return m ? { st: 'neurim', b: m[1] } : { st: 'plain', b: t };
+  }
+  function themeOf(st, b) { return st === 'contrast' ? 'contrast' : (st === 'neurim' ? 'neurim-' : '') + (b || 'auto'); }
+
   function currentScale() { const s = parseFloat(localStorage.getItem('gemScale')); return (s >= 0.7 && s <= 1.6) ? s : 1; }
 
-  function setTheme(id) {
-    document.documentElement.classList.remove('light', 'contrast', 'neurim-light', 'neurim-dark');
-    if (id !== 'dark') document.documentElement.classList.add(id);
-    localStorage.setItem('gemTheme', id);
-    const th = THEMES.find(t => t.id === id);
-    const mc = document.querySelector('meta[name=theme-color]'); if (mc && th) mc.content = th.bg;
-    document.querySelectorAll('#themeGrid .theme-opt').forEach(b => b.classList.toggle('active', b.dataset.id === id));
-    // צביעת ציורי הצורות מחדש (משתמשים ב-currentColor דרך CSS var — יתעדכן אוטומטית)
+  // מחיל את הערכה המוצגת על <html>. מסירה רק את מחלקות הערכה — median ו-embedded
+  // חייבות לשרוד, אחרת באנר הדירוג וההתאמות של האפליקציה נופלים בשקט.
+  let _thShown = SUN.shown || null;
+  function applyTheme() {
+    const shown = shownTheme();
+    _thShown = shown;
+    const h = document.documentElement;
+    h.classList.remove('light', 'contrast', 'neurim-light', 'neurim-dark');
+    if (shown !== 'dark') h.classList.add(shown);
+    const mc = document.querySelector('meta[name=theme-color]');
+    if (mc && THEME_BG[shown]) mc.content = THEME_BG[shown];
+    syncSystemBars(shown);
+    themeUiSync();
+    themeAutoArm();
   }
+  // אנדרואיד 15 כופה edge-to-edge, ולכן סרגל המצב שקוף ואייקוניו נצבעים לפי ערכת
+  // הנושא הנייטיב — לא לפי מה שה-WebView מצייר. עד עכשיו האפליקציה הייתה תמיד כהה
+  // וזה לא הורגש; משנעשה "אוטומטי" לברירת המחדל, ערכה בהירה ביום הייתה מקבלת
+  // אייקונים לבנים על רקע קרם. מודיעים לנייטיב מה מוצג.
+  // שימו לב להיפוך בשמות: ב-Capacitor הערך 'DARK' פירושו אייקונים בהירים (לרקע כהה).
+  const DARK_THEMES = ['dark', 'neurim-dark', 'contrast'];
+  function syncSystemBars(shown) {
+    const SB = _capPlugin('SystemBars');
+    if (!SB || !SB.setStyle) return;
+    try { SB.setStyle({ style: DARK_THEMES.includes(shown) ? 'DARK' : 'LIGHT' }); } catch (_) { }
+  }
+  function setTheme(t) {
+    const b = themeParts(t).b; if (b) localStorage.setItem('gemThemeB', b);
+    localStorage.setItem('gemTheme', t);
+    applyTheme();
+  }
+  function setThemeStyle(st) {
+    const p = themeParts(currentTheme());
+    // יציאה מניגודיות: חוזרים לבהירות שנבחרה לפניה, ואם אין — לאוטומטי
+    setTheme(themeOf(st, p.b || localStorage.getItem('gemThemeB') || 'auto'));
+  }
+  function setThemeBright(b) {
+    const p = themeParts(currentTheme());
+    if (p.st === 'contrast') return;      // לניגודיות אין בהירות
+    setTheme(themeOf(p.st, b));
+  }
+  function themeUiSync() {
+    const p = themeParts(currentTheme());
+    document.querySelectorAll('#themeStyleRow .mode-btn').forEach(b => b.classList.toggle('active', b.dataset.id === p.st));
+    document.querySelectorAll('#themeBrightRow .mode-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.id === p.b);
+      b.disabled = p.st === 'contrast';
+    });
+  }
+  // מחליף בזריחה ובשקיעה בלי רענון: טיימר עד הקרוב מביניהם, ובדיקה נוספת בכל חזרה
+  // לאפליקציה (טיימר נרדם יחד עם הטלפון).
+  let _thTimer = null;
+  function themeAutoArm() {
+    clearTimeout(_thTimer); _thTimer = null;
+    if (!themeIsAuto() || !SUN.sunToday) return;
+    const s = SUN.sunToday(), n = Date.now() / 1000;
+    let next = n < s.rise ? s.rise : n < s.set ? s.set : null;
+    if (next == null) { const m = new Date(); next = new Date(m.getFullYear(), m.getMonth(), m.getDate() + 1).getTime() / 1000 + 5; }
+    _thTimer = setTimeout(themeAutoTick, Math.min(Math.max(1000, (next - n) * 1000 + 1000), 6 * 3600000));
+  }
+  function themeAutoTick() {
+    if (themeIsAuto() && shownTheme() !== _thShown) applyTheme();
+    else themeAutoArm();
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) themeAutoTick(); });
+  addEventListener('pageshow', themeAutoTick);
+  addEventListener('focus', themeAutoTick);
   function setScale(v) {
     document.documentElement.style.fontSize = (16 * v) + 'px';
     localStorage.setItem('gemScale', String(v));
@@ -705,14 +967,22 @@
   }
 
   function buildSettings() {
-    const grid = $('themeGrid');
-    if (grid && !grid.children.length) {
-      THEMES.forEach(t => {
-        const b = el('button', 'theme-opt');
-        b.type = 'button'; b.dataset.id = t.id;
-        b.innerHTML = `<span class="sw" style="background:${t.bg};border-color:${t.accent}"></span>${t.label}`;
-        b.onclick = () => setTheme(t.id);
-        grid.appendChild(b);
+    const stRow = $('themeStyleRow');
+    if (stRow && !stRow.children.length) {
+      STYLES.forEach(t => {
+        const b = el('button', 'mode-btn');
+        b.type = 'button'; b.dataset.id = t.id; b.textContent = t.label;
+        b.onclick = () => setThemeStyle(t.id);
+        stRow.appendChild(b);
+      });
+    }
+    const brRow = $('themeBrightRow');
+    if (brRow && !brRow.children.length) {
+      BRIGHTS.forEach(t => {
+        const b = el('button', 'mode-btn');
+        b.type = 'button'; b.dataset.id = t.id; b.textContent = t.label;
+        b.onclick = () => setThemeBright(t.id);
+        brRow.appendChild(b);
       });
     }
     const row = $('sizeRow');
@@ -726,7 +996,7 @@
       });
     }
     // סימון הבחירה הנוכחית
-    document.querySelectorAll('#themeGrid .theme-opt').forEach(b => b.classList.toggle('active', b.dataset.id === currentTheme()));
+    themeUiSync();
     document.querySelectorAll('#sizeRow .size-opt').forEach(b => b.classList.toggle('active', parseFloat(b.dataset.v) === currentScale()));
   }
 
@@ -988,6 +1258,9 @@
   // בביקור חוזר (בביקור ראשון ה-SW עוד מתקין בזמן ש-initWhatsNew רץ).
   const WN_LEGACY_KEYS = ['gemTheme', 'gemScale', 'gemFont', 'gemInstallDismissed'];
   function _wnReturningUser() {
+    // הסקריפט שב-head כותב gemTheme בטעינה הראשונה (זריעת ברירת המחדל של הערכה),
+    // ולכן אסור לגזור מכאן מחדש — הוא מוסר את המסקנה שחישב לפני אותה כתיבה.
+    if (typeof SUN.veteran === 'boolean') return SUN.veteran;
     try {
       if (WN_LEGACY_KEYS.some(k => localStorage.getItem(k) !== null)) return true;
       if (navigator.serviceWorker && navigator.serviceWorker.controller) return true;
@@ -1184,7 +1457,7 @@
       if (seen && _wnKeyOf(seen) >= _wnKeyOf(cur)) return;             // כבר מעודכן
       // הצצה = פריטי הגרסה החדשה ביותר (הרשימה המלאה במרחק לחיצה)
       const ver = document.querySelector('.changelog .cl-ver');
-      const items = ver ? [...ver.querySelectorAll('.cl-list li')].map(li => (li.textContent || '').trim()).filter(Boolean) : [];
+      const items = ver ? [...ver.querySelectorAll('.cl-list li')].filter(li => (li.textContent || '').trim()) : [];
       if (!items.length) { localStorage.setItem(WN_KEY, cur); return; }
       setTimeout(() => { if (!document.getElementById('whatsnew-banner')) _wnBuild(items, cur); }, 1200);
     } catch (_) {}
@@ -1201,7 +1474,7 @@
       head.appendChild(title); head.appendChild(x);
       const body = el('div', 'wn-body');
       const ul = el('ul', 'wn-list');
-      items.slice(0, 3).forEach(t => { const li = el('li'); li.textContent = t; ul.appendChild(li); });
+      items.slice(0, 3).forEach(li => ul.appendChild(li.cloneNode(true)));   // עותק של השורה — כולל קישור, אם יש
       body.appendChild(ul);
       const actions = el('div', 'wn-actions');
       const go = el('button', 'wn-go'); go.textContent = 'כל מה שחדש ›';
@@ -1267,6 +1540,7 @@
     }
     const tab = (location.hash || '').replace('#', '');
     if (['values','ops','primes','figurate','series','search'].includes(tab)) switchTab(tab);
+    applyTheme();   // הסקריפט שב-head כבר צבע; כאן נדרך המעבר בזריחה/שקיעה ומסונכרן סרגל המצב
     checkLishkodInstalled();   // נבדק פעם אחת, כדי שהלחיצה תהיה מיידית
     initLishkodLinks();
     showBuild();      // מספר ה-build בשורת היסטוריית הגרסאות

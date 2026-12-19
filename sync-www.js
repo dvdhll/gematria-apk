@@ -19,7 +19,7 @@ const DST = path.resolve(__dirname, 'www');
 const FILES = ['index.html', 'sw.js', 'manifest.json', 'icon-192.png', 'icon-512.png',
                'icon-maskable-512.png', 'lishkod-logo.png'];
 const DIRS  = ['css', 'js', 'fonts'];
-const DATA  = ['verses.v2.json', 'values_list.json', 'meta.json'];   // data/ בלי סקריפטי הבנייה
+const DATA  = ['verses.v2.json', 'values_list.json', 'meta.json', 'ge-toc.json'];   // ge-toc = יחידות הספרים לקישורי לשקוד (גם ב-precache של sw.js)   // data/ בלי סקריפטי הבנייה
 
 // התאמות ייעודיות ל-APK, מוחלות על הקבצים אחרי ההעתקה
 const PATCHES = [
