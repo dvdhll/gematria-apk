@@ -29,6 +29,19 @@ const PATCHES = [
       /class=/.test(attrs) ? m.replace(/class="([^"]*)"/, (_, c) => `class="${/\bmedian\b/.test(c) ? c : (c + ' median').trim()}"`)
                            : `<html${attrs} class="median">`),
     verify: s => /<html[^>]*class="[^"]*\bmedian\b/.test(s) },
+
+  // ‼️ חובה — אל תסירו. גוגל דחתה את גרסה 22 (18.12.2026) בגלל השורה הזו:
+  //    "Violation of Device and Network Abuse policy — Apps that cause users to download or
+  //     install applications from unknown sources outside of Google Play are prohibited."
+  //    Call Chain: "Auto enforced due to DDL scorer: net/http/response/apk"
+  // הסורק האוטומטי של גוגל עוקב אחרי קישורים שבתוך האפליקציה. /apk מחזיר
+  // Content-Type: application/vnd.android.package-archive — כלומר הורדת APK מחוץ לחנות,
+  // וזה אסור מפורשות באפליקציה שמופצת ב-Play. **באתר הקישור נשאר** — המדיניות חלה על האפליקציה בלבד,
+  // ומי שמגיע מהאתר או מוואטסאפ (טלפונים ללא דפדפן) ממשיך לקבל אותו.
+  { file: 'index.html',
+    name: 'הסרת הקישור להורדת APK (מדיניות Google Play — נשאר באתר)',
+    apply: s => s.replace(/\s*<!--[^>]*?כתובת מוחלטת בכוונה[\s\S]*?-->\s*<div class="settings-dl">[\s\S]*?<\/div>/, ''),
+    verify: s => !/settings-dl/.test(s) && !/\.apk/.test(s) },
 ];
 
 const cp = (from, to) => { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(from, to); };
