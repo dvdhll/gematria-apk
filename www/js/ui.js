@@ -1032,6 +1032,9 @@
     if (navigator.onLine === false) return;
     const localBuild = await fetch('sw.js', { cache: 'no-cache' }).then(r => r.text())
       .then(t => +((t.match(/gematria-v(\d+)/) || [])[1] || 0));
+    // הבנייה שניסינו רצה עכשיו בהצלחה (הגענו לכאן מסוף init) → הניסיון הצליח, מוחקים את הסימון.
+    // חשוב: אחרת עדכון מגוגל פליי שמחזיר לתוכן מובנה ישן יותר היה נחסם מלהוריד אותה שוב.
+    if (localStorage.getItem(UPDATE_TRIED_KEY) === String(localBuild)) localStorage.removeItem(UPDATE_TRIED_KEY);
     const m = await fetch(UPDATE_MANIFEST, { cache: 'no-store' }).then(r => r.ok ? r.json() : null);
     if (!m || !(+m.build > localBuild) || !m.url || !m.checksum) return;
     const ver = String(m.build);

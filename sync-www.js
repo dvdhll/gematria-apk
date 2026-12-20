@@ -112,7 +112,11 @@ if (process.argv.includes('--bundle')) {
   const zip = Buffer.concat([...loc, cd, end]);
   const outDir = path.join(SRC, 'app-update'); fs.mkdirSync(outDir, { recursive: true });
   const zipName = 'gematria-' + ver + '.zip';
-  fs.writeFileSync(path.join(outDir, zipName), zip);
+  // ה-zip מוגש כ-immutable והאפליקציה זזה רק כשמספר הבנייה עולה — אסור לדרוס חבילה קיימת בתוכן אחר
+  const zp = path.join(outDir, zipName);
+  if (fs.existsSync(zp) && !fs.readFileSync(zp).equals(zip)) {
+    console.error('✗ ' + zipName + ' כבר קיים עם תוכן אחר — צריך להעלות את מספר ה-CACHE ב-sw.js (gematria-v' + ver + ')'); process.exit(1); }
+  fs.writeFileSync(zp, zip);
   const checksum = crypto.createHash('sha256').update(zip).digest('hex');
   fs.writeFileSync(path.join(outDir, 'latest.json'), JSON.stringify({
     build: +ver, url: 'https://gematria.lishkod.app/app-update/' + zipName, checksum }, null, 1) + '\n');
