@@ -1011,6 +1011,41 @@
       .catch(() => {});
   }
 
+
+  // ---- עדכון האפליקציה מהאתר (live update) -------------------------------------
+  // באפליקציית האנדרואיד האתר ארוז בפנים (כדי לעבוד בלי אינטרנט), ולכן פריסה לאתר לא הגיעה
+  // אליה בלי גרסה חדשה בגוגל פליי. עכשיו: בכל פתיחה עם רשת בודקים את app-update/latest.json
+  // באתר; אם יש בנייה חדשה יותר — מורידים ברקע חבילה (zip של www כפי שהוא נארז לאפליקציה,
+  // כולל ההתאמות שלה) ומחילים בפעם הבאה שהאפליקציה יוצאת לרקע או נפתחת. בלי רשת — כלום.
+  // רשת ביטחון: notifyAppReady נקרא רק בסוף init מוצלח; אם חבילה חדשה לא מגיעה לשם תוך 10 שנ',
+  // הרכיב חוזר לבד לחבילה הקודמת שעבדה, ובנייה שנכשלה לא מורדת שוב (gemUpdTried).
+  // מדיניות Play מתירה עדכון קוד שרץ ב-webview (Device and Network Abuse, נבדק 20.12.2026).
+  const UPDATE_MANIFEST = 'https://gematria.lishkod.app/app-update/latest.json';
+  const UPDATE_TRIED_KEY = 'gemUpdTried';
+  function appUpdaterReady() {
+    const U = inGematriaApp() && _capPlugin('CapacitorUpdater');
+    if (!U) return;
+    try { U.notifyAppReady(); } catch (_) {}
+    setTimeout(() => { checkAppUpdate(U).catch(() => {}); }, 4000);   // לא מעכבים את הפתיחה
+  }
+  async function checkAppUpdate(U) {
+    if (navigator.onLine === false) return;
+    const localBuild = await fetch('sw.js', { cache: 'no-cache' }).then(r => r.text())
+      .then(t => +((t.match(/gematria-v(\d+)/) || [])[1] || 0));
+    const m = await fetch(UPDATE_MANIFEST, { cache: 'no-store' }).then(r => r.ok ? r.json() : null);
+    if (!m || !(+m.build > localBuild) || !m.url || !m.checksum) return;
+    const ver = String(m.build);
+    // כבר ניסינו להחיל את הבנייה הזו ועדיין רצים על ישנה יותר → היא נכשלה וחזרנו אחורה.
+    // (הרכיב מוחק חבילה שנכשלה, ולכן list() לא זוכר אותה — אחרת היינו מורידים אותה שוב בכל פתיחה.)
+    // ננסה שוב רק כשתפורסם בנייה חדשה יותר.
+    if (localStorage.getItem(UPDATE_TRIED_KEY) === ver) return;
+    const { bundles = [] } = await U.list();
+    let b = bundles.find(x => x.version === ver && (x.status === 'success' || x.status === 'pending'));
+    if (!b) b = await U.download({ url: m.url, version: ver, checksum: m.checksum });
+    localStorage.setItem(UPDATE_TRIED_KEY, ver);
+    await U.next({ id: b.id });                                    // תוחל ביציאה לרקע / בפתיחה הבאה
+  }
+
   // ---- שיתוף — לפי הטאב הפעיל, עם קישור שטוען את אותו ערך ----------------------
   // הקישור מצביע תמיד לאתר הציבורי (ב-APK/median ה-origin אינו gematria.lishkod.app).
   const SHARE_BASE = 'https://gematria.lishkod.app/';
@@ -1546,6 +1581,7 @@
     showBuild();      // מספר ה-build בשורת היסטוריית הגרסאות
     initWhatsNew();   // באנר "מה חדש" — פעם אחת לכל גרסה (לא למשתמש חדש)
     setTimeout(() => { _rateReady = true; }, 2500);   // באנר הדירוג אף פעם לא בטעינה
+    appUpdaterReady();   // אחרון: אישור שהחבילה עלתה תקין + בדיקת עדכון מהאתר (באפליקציה בלבד)
   }
   document.addEventListener('DOMContentLoaded', init);
 })();

@@ -15,6 +15,15 @@
   "plugins": {
     "SystemBars": {
       "initialViewportFitValueHint": "cover"
+    },
+    "CapacitorUpdater": {
+      "autoUpdate": false,
+      "statsUrl": "",
+      "updateUrl": "https://gematria.lishkod.app/app-update/latest.json",
+      "channelUrl": "https://gematria.lishkod.app/app-update/latest.json",
+      "appReadyTimeout": 10000,
+      "resetWhenUpdate": true,
+      "shakeMenu": false
     }
   }
 }

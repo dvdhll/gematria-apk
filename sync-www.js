@@ -80,3 +80,43 @@ for (const p of PATCHES) {
 // גרסת הבנייה = מספר ה-CACHE ב-sw.js (מקור אמת יחיד; APP_VERSION הוסר).
 const ver = (fs.readFileSync(path.join(DST, 'sw.js'), 'utf8').match(/gematria-v(\d+)/) || [])[1];
 console.log(`\n✓ www/ מסונכרן — גרסת בנייה ${ver || '?'}\n  להמשך:  git add www && git commit -m "sync www build ${ver || ''}" && git push`);
+
+// ---- --bundle: חבילת עדכון לאפליקציה (live update) ------------------------------
+// node sync-www.js --bundle  → ../gematria/app-update/gematria-<build>.zip + latest.json,
+// ואז פריסת האתר (wrangler) מעלה אותם. האפליקציה (מגרסה 26) בודקת את latest.json בכל פתיחה
+// ומחליפה את התוכן שלה בפעם הבאה — בלי גוגל פליי. ה-zip הוא www *אחרי* ההתאמות של האפליקציה,
+// לעולם לא האתר הגולמי: קוד שנטען בזמן ריצה כפוף לאותה מדיניות שדחתה את גרסה 22.
+if (process.argv.includes('--bundle')) {
+  const zlib = require('zlib'), crypto = require('crypto');
+  if (!ver) { console.error('✗ אין גרסת בנייה ב-sw.js'); process.exit(1); }
+  const files = [];
+  const walk = (d, rel) => { for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((x, y) => x.name < y.name ? -1 : 1)) {
+    const f = path.join(d, e.name), r = rel ? rel + '/' + e.name : e.name;   // תמיד '/' — לא '\\'
+    e.isDirectory() ? walk(f, r) : files.push([r, fs.readFileSync(f)]); } };
+  walk(DST, '');
+  if (!files.some(([r]) => r === 'index.html')) { console.error('✗ אין index.html בשורש החבילה'); process.exit(1); }
+  for (const [r, buf] of files) if (/\.(html|js|css|json)$/.test(r) && /\.apk\b|\/apk\b|class="settings-dl/.test(buf.toString('utf8'))) {
+    console.error('✗ נמצא קישור APK בחבילה: ' + r + ' — אסור לפי מדיניות Google Play'); process.exit(1); }
+  // zip מינימלי (deflate), בלי תלות חיצונית
+  const loc = [], cen = []; let off = 0;
+  for (const [r, buf] of files) {
+    const name = Buffer.from(r, 'utf8'), data = zlib.deflateRawSync(buf, { level: 9 }), crc = zlib.crc32(buf);
+    const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(0x0800, 6); h.writeUInt16LE(8, 8);
+    h.writeUInt32LE(0x21, 10); h.writeUInt32LE(crc, 14); h.writeUInt32LE(data.length, 18); h.writeUInt32LE(buf.length, 22); h.writeUInt16LE(name.length, 26);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(0x0800, 8); c.writeUInt16LE(8, 10);
+    c.writeUInt32LE(0x21, 12); c.writeUInt32LE(crc, 16); c.writeUInt32LE(data.length, 20); c.writeUInt32LE(buf.length, 24); c.writeUInt16LE(name.length, 28); c.writeUInt32LE(off, 42);
+    loc.push(h, name, data); cen.push(c, name); off += 30 + name.length + data.length;
+  }
+  const cd = Buffer.concat(cen), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
+  const zip = Buffer.concat([...loc, cd, end]);
+  const outDir = path.join(SRC, 'app-update'); fs.mkdirSync(outDir, { recursive: true });
+  const zipName = 'gematria-' + ver + '.zip';
+  fs.writeFileSync(path.join(outDir, zipName), zip);
+  const checksum = crypto.createHash('sha256').update(zip).digest('hex');
+  fs.writeFileSync(path.join(outDir, 'latest.json'), JSON.stringify({
+    build: +ver, url: 'https://gematria.lishkod.app/app-update/' + zipName, checksum }, null, 1) + '\n');
+  for (const f of fs.readdirSync(outDir)) if (/^gematria-\d+\.zip$/.test(f) && f !== zipName && +f.match(/\d+/)[0] < +ver - 3) fs.unlinkSync(path.join(outDir, f));
+  console.log('✓ חבילת עדכון: app-update/' + zipName + ' (' + (zip.length / 1048576).toFixed(1) + 'MB, ' + files.length + ' קבצים) + latest.json');
+  console.log('  להמשך: פריסת האתר מ-gematria/ (wrangler) מעלה אותה לאפליקציות.');
+}

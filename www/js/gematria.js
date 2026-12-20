@@ -84,6 +84,7 @@
   function words(str) {
     if (!str) return [];
     return stripNotation(String(str))
+      .replace(/־/g, ' ')          // מקף עליון (כל־הארץ) מפריד בין מילים — לפני הסרת הניקוד, שהטווח שלה כולל אותו
       .replace(/[֑-ׇ]/g, '')
       .split(/[^א-ת]+/)
       .filter(Boolean);
